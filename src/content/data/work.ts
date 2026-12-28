@@ -71,14 +71,14 @@ export const WORK: WorkItem[] = [
   },
   {
     slug: "wakeboard-physics",
-    title: "Wakeboard Physics Engine",
-    italic: "Physics",
-    client: "Personal R&D",
-    role: "Architect & Engineer",
+    title: "Steering a Physics Engine",
+    italic: "Steering",
+    client: "Personal R&D · Built with Claude",
+    role: "Direction, game design & playtesting",
     year: "2026",
     summary:
-      "A wakeboarding physics engine that runs in the browser. One rider, rope and board model drives two modes, behind a boat and on an overhead cable. It steps at 960 Hz in real units, gives the same result for the same inputs, and is written so it can move to Unreal.",
-    tags: ["Game Physics", "JavaScript", "Canvas", "Simulation", "Unreal"],
+      "A playable beta foundation for a physics-heavy wakeboarding game, built with Claude in a few days over the holidays. Claude did the math and wrote the code. I decided what the riding should feel like, what to cut, and when the simulation was getting in the way of the game.",
+    tags: ["AI Direction", "Claude", "Game Physics", "Prototyping", "JavaScript"],
     visibility: "public",
     coverImage: "/images/wakeboard/boat.png",
     links: [
