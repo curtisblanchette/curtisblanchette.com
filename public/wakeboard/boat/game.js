@@ -1,0 +1,344 @@
+/* game.js: drawing, input and sliders. The physics is the shared engine (physics.js); wake-core.js adds the boat and wake. */
+{
+const C = WakeCore, { MPH, FT, LB, D2R, clamp, lerp } = C;
+const cv = document.getElementById('view'), g = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const KEY = 'boat-wake-v2';
+// Only what the sliders set is remembered. Every other value always comes from wake-core.js.
+const KEEP = ['boardRockerType', 'boat', 'boatSpeed', 'ropeLength', 'ballast', 'riderMass', 'wakeScale', 'wakeSpread', 'lipSharpness', 'edgeGrip', 'ropeEA'];
+
+/* slider id -> param, with unit conversion */
+const S = {
+  speed:   { get: p => p.boatSpeed / MPH, set: (p, v) => p.boatSpeed = v * MPH, show: v => `${v.toFixed(1)} mph (${(v * 1.609).toFixed(0)} km/h)` },
+  rope:    { get: p => p.ropeLength / FT, set: (p, v) => p.ropeLength = v * FT, show: v => `${v.toFixed(0)} ft (${(v * FT).toFixed(1)} m)`, reset: true },
+  ballast: { get: p => p.ballast / LB, set: (p, v) => p.ballast = v * LB, show: v => `${Math.round(v).toLocaleString('en-US')} lb (${Math.round(v * LB).toLocaleString('en-US')} kg)` },
+  rider:   { get: p => p.riderMass, set: (p, v) => p.riderMass = v, show: v => `${Math.round(v / LB)} lb (${v.toFixed(0)} kg)` },
+  wsize:   { get: p => p.wakeScale, set: (p, v) => p.wakeScale = v, show: v => `${Math.round(v * 100)}%` },
+  wspread: { get: p => p.wakeSpread, set: (p, v) => p.wakeSpread = v, show: v => `${Math.round(v * 100)}%` },
+  lip:     { get: p => p.lipSharpness, set: (p, v) => p.lipSharpness = v, show: v => `${Math.round(v * 100)}%` },
+  bite:    { get: p => p.edgeGrip, set: (p, v) => p.edgeGrip = v, show: v => `${Math.round(v * 100)}%` },
+  ea:      { get: p => p.ropeEA / 1000, set: (p, v) => p.ropeEA = v * 1000, show: (v, p) => `${(1000 / (v * 1000 / p.ropeLength) * 100).toFixed(0)} cm per 1,000 N` },
+};
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+const hot = self.claude && self.claude.hot;
+if (hot && hot.data && hot.data.p) saved = hot.data.p;
+const kept = {}; for (const k of KEEP) if (saved && saved[k] !== undefined) kept[k] = saved[k];
+const sim = new C.Sim(kept);
+const p = sim.p;
+if (!C.BOATS[p.boat]) p.boat = 'g23';
+sim.reset();
+
+function tunables() { const o = {}; for (const k of KEEP) o[k] = p[k]; return o; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(tunables())); } catch (e) {} }
+if (hot && hot.snapshot) hot.snapshot(() => ({ p: tunables() }));
+
+function syncUI() {
+  $('boat').value = p.boat; $('rocker').value = String(p.boardRockerType ? 1 : 0);
+  $('ballast').max = Math.round(C.BOATS[p.boat].maxBallast / LB / 50) * 50;
+  p.ballast = Math.min(p.ballast, C.BOATS[p.boat].maxBallast);
+  for (const id in S) { const v = S[id].get(p); $(id).value = v; $('o-' + id).textContent = S[id].show(+$(id).value, p); }
+}
+for (const id in S) $(id).addEventListener('input', () => {
+  S[id].set(p, +$(id).value); $('o-' + id).textContent = S[id].show(+$(id).value, p);
+  if (id === 'rope') $('o-ea').textContent = S.ea.show(+$('ea').value, p);
+  if (S[id].reset) restart(); else sim.retune();
+  save();
+});
+$('boat').addEventListener('change', () => { p.boat = $('boat').value; syncUI(); restart(); save(); });
+$('rocker').addEventListener('change', () => { p.boardRockerType = +$('rocker').value; syncUI(); restart(); save(); });   // boat boards come with either rocker line
+$('defaults').addEventListener('click', () => { for (const k of KEEP) p[k] = C.DEFAULTS[k]; syncUI(); restart(); save(); });
+
+/* input */
+const keys = {}; let pilot = null, slow = false, banner = null, best = null, toasts = [];
+const MAP = { ArrowLeft: 'L', a: 'L', A: 'L', ArrowRight: 'R', d: 'R', D: 'R', ' ': 'P', w: 'N', W: 'N', ArrowUp: 'N', s: 'T', S: 'T', ArrowDown: 'T', q: 'SL', Q: 'SL', e: 'SR', E: 'SR', z: 'FB', Z: 'FB', x: 'FF', X: 'FF', i: 'GU', I: 'GU', k: 'GD', K: 'GD', j: 'GL', J: 'GL', l: 'GR', L: 'GR' };
+let graph = [];   // line tension over the last eight seconds, for the HUD
+function restart() { sim.reset(); pilot = null; banner = null; toasts = []; acc = 0; fx.reset(); shake = 0; hitStop = 0; graph = []; }
+cv.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') { restart(); return; }
+  const k = MAP[e.key]; if (!k) return;
+  e.preventDefault(); keys[k] = true; pilot = null;
+});
+addEventListener('keyup', e => { const k = MAP[e.key]; if (k) keys[k] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+/* thumb pads for phones: sideways is an analog edge, up and down shift weight to the nose or tail */
+const pad = TouchPad.mount({ stage: $('stage'), up: 'Weight to nose', down: 'Weight to tail', spin: true, onTouch: () => pilot = null, buttons: [{ label: 'Restart', tap: () => restart() }] });   // full screen on a phone held sideways: Restart sits at the top of the view
+$('reset').addEventListener('click', () => { restart(); cv.focus(); });
+$('demo').addEventListener('click', () => { restart(); pilot = new C.DemoPilot(1, 13); });
+$('slow').addEventListener('click', () => { slow = !slow; $('slow').textContent = 'Slow motion: ' + (slow ? 'on' : 'off'); });
+cv.addEventListener('pointerdown', () => cv.focus());
+/* The drawing buffer takes the shape of the view, so it can fill a phone screen held sideways. 1280 wide at least, as it always was. */
+function fit() {
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  const bw = Math.round(Math.max(1280, w * Math.min(2, devicePixelRatio || 1))), bh = Math.round(bw * h / w);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+}
+new ResizeObserver(fit).observe(cv); fit();
+const ctl = {}, gpad = {}; let ctlAt = -1e9;
+function readInput(dt) {
+  if (pilot) { const i = pilot.input(sim, dt); if (pilot.phase === 'done') pilot = null; return i; }
+  // What the controls mean is the shared engine's business (CablePhysics.controls): the same keys, thumb pad and
+  // game controller as on the cable page, read the same way.
+  const now = performance.now(); if (now - ctlAt < 4) return ctl; ctlAt = now;   // read once a frame, not once a physics step
+  return CablePhysics.controls(ctl, { left: keys.L, right: keys.R, crouch: keys.P, back: keys.T, fwd: keys.N, spinL: keys.SL, spinR: keys.SR, flipF: keys.FF, flipB: keys.FB, grabU: keys.GU, grabD: keys.GD, grabL: keys.GL, grabR: keys.GR },
+    [{ x: pad.x, y: pad.ya || 0, yd: pad.y, crouch: pad.hold, spin: pad.spin, flip: pad.flip, gx: pad.gx, gy: pad.gy }, CablePhysics.readGamepad(gpad)]);
+}
+
+/* loop: fixed physics step, drawing whenever the browser is ready */
+let last = 0, acc = 0, fallT = 0;
+/* The slam: when the engine reports the fallen rider hitting the water (sim.s.rag.bangs), the player gets it too.
+   The camera jolts, the game freezes for an instant, water goes up, and a phone that can buzz buzzes. */
+let shake = 0, hitStop = 0, bangSeen = 0, bangDone = true;
+function slam(dt) {
+  const R = sim.s.rag; shake *= Math.exp(-dt * 7);
+  fx.step(sim.s, dt);   // the board's trail and spray, the same code as the cable page (water-fx.js)
+  if (!R) { bangSeen = 0; bangDone = true; return; }
+  if (R.bangs !== bangSeen) { bangSeen = R.bangs; bangDone = false; }
+    if (R.t - R.bangT < 0.15) shake = Math.max(shake, 0.35 + 0.65 * R.bang);   // the hit builds over a few frames
+  if (!bangDone && R.t - R.bangT >= 0.04) {
+    bangDone = true; const b = R.bang;
+    shake = Math.max(shake, 0.35 + 0.65 * b); if (b > 0.3) hitStop = 0.03 + 0.07 * b;
+    if (navigator.vibrate) try { navigator.vibrate(Math.round(25 + 150 * b)); } catch (e) {}
+    const wl = sim.s.wl || 0, n = Math.round(50 + 200 * b);
+    fx.burst(R.bx, R.by, wl, sim.s.vx, sim.s.vy, b);
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const el = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  if (hitStop > 0) hitStop -= el; else acc += el * (slow ? 0.25 : 1);   // a hard slam freezes the game for an instant
+  while (acc >= C.STEP) { sim.step(readInput(C.STEP)); acc -= C.STEP; }
+  graph.push([sim.s.time, sim.s.tension]); while (graph.length && sim.s.time - graph[0][0] > 8) graph.shift();
+  for (const e of sim.events.splice(0)) {
+    if (e.type === 'land' && e.jump.airtime > 0.35) {
+      // Small stacked toasts (Curtis): a landing adds one and never wipes the one before, so the bounce on the flat
+      // after a wake trick does not lose the trick. A nameless hop right after a landing is that bounce: not announced.
+      const j = e.jump, last = toasts[toasts.length - 1];
+      if (j.name || j.kind !== 'air' || !last || now - last.t > 2500) {
+        let a = j.kind === 'wake to wake' ? 'Wake to wake' : j.kind === 'came up short' ? 'Came up short' : 'Air';
+        if (j.name) a = j.kind === 'air' ? j.name : j.name + (j.kind === 'wake to wake' ? ', wake to wake' : ', came up short');   // the proper name, built in the shared engine
+        let b = `${ft(j.top)} high · ${j.airtime.toFixed(2)} s · ${ft(j.distance)} across`;
+        if (j.passes) b += ` · ${j.passes} handle pass${j.passes > 1 ? 'es' : ''}`;
+        if (j.asked && !j.spin && j.taut < 0.3) b += ' · line too slack to pull a spin';
+        toasts.push({ a, b, t: now }); if (toasts.length > 4) toasts.shift();
+      }
+      if (e.jump.kind === 'wake to wake' && (!best || e.jump.top > best.top)) best = e.jump;
+    }
+    if (e.type === 'fall') { banner = { why: e.why, t: now }; fallT = now; }
+  }
+  if (sim.fallen && sim.s.fallTime > 3.5) restart();   // long enough to watch the fall play out, the same as on the cable page
+  slam(el * (slow ? 0.25 : 1)); draw(now); readouts();
+}
+
+window.__boat = { get sim() { return sim; }, restart, get fx() { return fx; } };   // for scripted checks, like window.__cable
+
+/* camera and projection. World: X forward, Y right, Z up, metres. */
+const cam = { x: 0, y: 0, z: 3, f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], F: 900, wide: 0 };
+const WIDE_FROM = 0.2, WIDE_FULL = 0.55, WIDE_ZOOM = 0.16;   // sideways reach as a share of rope length where the zoom starts and tops out, and how much closer it gets
+function aim() {
+  const r = sim.rider, W = cv.width, H = cv.height;
+  // How far out to the side of the tow point the rider is, 0 behind the boat to 1 well outside the wake (Curtis:
+  // "camera follow and zoom slight in when wide from the tow point"). Eased, so a quick cut does not pump the view.
+  const wq = Math.min(1, Math.max(0, (Math.abs(r.y - sim.towPoint().y) / p.ropeLength - WIDE_FROM) / (WIDE_FULL - WIDE_FROM)));
+  cam.wide += (wq * wq * (3 - 2 * wq) - cam.wide) * 0.04;
+  const wide = cam.wide;
+  cam.x = r.x - 9; cam.y += (r.y * (0.8 + 0.17 * wide) - cam.y) * 0.12; cam.z = 3.1;
+  const jx = (Math.random() - 0.5) * 0.5 * shake * shake, jy = (Math.random() - 0.5) * 0.5 * shake * shake, jz = (Math.random() - 0.5) * 0.6 * shake * shake;   // the slam's jolt: this frame only
+  cam.x += jx; cam.z += jz;
+  const tx = r.x + 16, ty = r.y * (0.3 + 0.5 * wide) + jy * 6, tz = 0.6;
+  let fx = tx - cam.x, fy = ty - cam.y, fz = tz - cam.z; const n = Math.hypot(fx, fy, fz); fx /= n; fy /= n; fz /= n;
+  const rl = Math.hypot(fx, fy), rx = -fy / rl, ry = fx / rl;
+  cam.f = [fx, fy, fz]; cam.r = [rx, ry, 0]; cam.u = [-fz * ry, fz * rx, fx * ry - fy * rx];
+  cam.F = W * 0.72 * (1 + WIDE_ZOOM * wide); cam.cx = W / 2; cam.cy = H * 0.42;
+}
+function P(x, y, z) {
+  const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+  const d = dx * cam.f[0] + dy * cam.f[1] + dz * cam.f[2]; if (d < 0.3) return null;
+  return [cam.cx + cam.F * (dx * cam.r[0] + dy * cam.r[1]) / d, cam.cy - cam.F * (dx * cam.u[0] + dy * cam.u[1] + dz * cam.u[2]) / d, d];
+}
+function poly(pts, fill, stroke, w) {
+  if (pts.some(q => !q)) return;
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath();
+  if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = w || 1; g.stroke(); }
+}
+function seg(a, b, col, w) { if (!a || !b) return; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.stroke(); }
+
+/* water: a grid fixed to the lake, so it streams past and shows speed */
+const DX = 0.75, DY = 0.6, NY = 56;
+function waterRows(xFar, xNear) {
+  const k0 = Math.floor(xFar / DX), k1 = Math.ceil(xNear / DX);
+  for (let k = k0; k > k1; k--) {
+    const xa = k * DX, xb = xa - DX;
+    for (let j = 0; j < NY; j++) {
+      const ya = (j - NY / 2) * DY + Math.round(cam.y / DY) * DY, yb = ya + DY;
+      const jj = Math.round(ya / DY);
+      const sa = sim.sOf(xa), sb = sim.sOf(xb), w = sim.wake;
+      const z00 = w.z(sa, ya), z01 = w.z(sa, yb), z10 = w.z(sb, ya), z11 = w.z(sb, yb);
+      const a = P(xa, ya, z00), b = P(xa, yb, z01), c = P(xb, yb, z11), d = P(xb, ya, z10);
+      if (!a || !b || !c || !d) continue;
+      const sy = (z01 - z00 + z11 - z10) / (2 * DY), sx = (z00 - z10 + z01 - z11) / (2 * DX);
+      const lit = clamp(0.45 + 0.8 * sx - 0.6 * sy + 0.45 * (z00 + z11), 0, 1.2); // light from the right, low
+      const foam = w.foam((sa + sb) / 2, ya + DY / 2), chk = ((k + jj) & 1) ? 0.022 : 0;
+      const far = clamp((a[2] - 12) / 45, 0, 1);
+      let R = lerp(12, 70, lit) , Gc = lerp(62, 150, lit), B = lerp(74, 165, lit);
+      R = lerp(R, 236, foam * 0.85) + chk * 255; Gc = lerp(Gc, 246, foam * 0.85) + chk * 255; B = lerp(B, 248, foam * 0.85) + chk * 255;
+      R = lerp(R, 150, far * 0.7); Gc = lerp(Gc, 196, far * 0.7); B = lerp(B, 206, far * 0.7);
+      const col = `rgb(${R | 0},${Gc | 0},${B | 0})`;
+      poly([a, b, c, d], col, col, 1);
+    }
+  }
+}
+function drawBoat() {
+  const b = C.BOATS[p.boat], tow = sim.towPoint(), x1 = sim.boat.x - p.towToTransom, x0 = x1 + b.length, hw = b.beam / 2;
+  const sink = p.towHeight - tow.z, top = 0.85 - sink, wl = -0.25;
+  const hull = '#e9eef0', dark = '#16323a', acc = '#ff6a2b';
+  poly([P(x0, -hw * 0.5, top), P(x0, hw * 0.5, top), P(x1, hw, top), P(x1, -hw, top)], '#cfd9dc');
+  poly([P(x1, -hw, top), P(x0, -hw * 0.5, top), P(x0, -hw * 0.5, wl), P(x1, -hw, wl)], hull);
+  poly([P(x1, hw, top), P(x0, hw * 0.5, top), P(x0, hw * 0.5, wl), P(x1, hw, wl)], hull);
+  poly([P(x1, -hw, top), P(x1, hw, top), P(x1, hw * 0.92, wl), P(x1, -hw * 0.92, wl)], dark);
+  poly([P(x1 - 0.6, -hw * 0.8, 0.05), P(x1 - 0.6, hw * 0.8, 0.05), P(x1, hw * 0.8, 0.05), P(x1, -hw * 0.8, 0.05)], '#8a6b4a');
+  const wx = x1 + b.length * 0.55;
+  poly([P(wx, -hw * 0.85, top), P(wx, hw * 0.85, top), P(wx - 0.4, hw * 0.8, top + 0.55), P(wx - 0.4, -hw * 0.8, top + 0.55)], 'rgba(30,60,70,.75)');
+  const tb = sim.boat.x + 0.7;
+  for (const sgn of [-1, 1]) seg(P(tb, sgn * hw * 0.95, top), P(tow.x, sgn * hw * 0.8, tow.z), dark, 5), seg(P(tow.x - 1.2, sgn * hw * 0.95, top), P(tow.x, sgn * hw * 0.8, tow.z), dark, 4);
+  seg(P(tow.x, -hw * 0.8, tow.z), P(tow.x, hw * 0.8, tow.z), dark, 6);
+  const t = P(tow.x, 0, tow.z); if (t) { g.fillStyle = acc; g.beginPath(); g.arc(t[0], t[1], 4, 0, 7); g.fill(); }
+}
+/* The board and rider are drawn by rider-view.js: the one board and pose model shared with cable riding. */
+const riderCam = { get x() { return cam.x; }, get y() { return cam.y; }, get z() { return cam.z; }, get f() { return cam.F; }, get fx() { return cam.f[0]; }, get fy() { return cam.f[1]; }, get fz() { return cam.f[2]; } };
+const riderView = RiderView.create({ ctx: g, cam: riderCam, proj: P, groundAt: (x, y) => sim.surface(x, y) });
+/* Water trail and spray: water-fx.js, shared with cable riding. The trail is drawn on the wake as it is now. */
+const fx = WaterFX.create({ ctx: g, cam: riderCam, proj: P, levelAt: (x, y) => sim.surface(x, y) });
+function drawRider() {
+  const tow = sim.towPoint();
+  riderView(sim.s, sim.ep, [tow.x, tow.y, tow.z], { stance: 1 });
+}
+
+/* heads up display: the cable page's HUD, panel for panel (Curtis: "Make the huds match, mirror cable"). Same places,
+ * sizes, colours and type as drawHud in cable-riding/game.js; change the two together. Boat only: the Boat speed row,
+ * the wake lines on the top view and the wake cross-section beside it. Sizes are in screen pixels. */
+const HC = { rope: '#ffd23f', hot: '#ff5a36', paper: '#f4f8f7' }, DEG = Math.PI / 180;
+const tensionColor = t => { const k = Math.min(1, t / sim.ep.gripLimit); return k < 0.03 ? '#9fb4bd' : k < 0.5 ? HC.rope : k < 0.8 ? '#ff9a3c' : HC.hot; };
+function text(s, x, y, size, col, align, w) { g.font = `${w || 600} ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.textAlign = align || 'left'; g.fillStyle = col || HC.paper; g.fillText(s, x, y); }
+const ft = m => (m / FT).toFixed(1) + ' ft';
+function hud(now) {
+  const big = cv.width / Math.max(1, cv.clientWidth), W = cv.width / big, H = cv.height / big;
+  g.save(); g.scale(big, big);
+  const s = sim.s, ep = sim.ep, o = sim.out, small = W < 560, hp = small ? 8 : 14, u = small ? 0.8 : 1, PANEL = 'rgba(8,32,41,.46)', full = pad.full;
+  const loading = sim.onWater && !sim.fallen && (keys.P || pad.hold || (pilot && sim.rider.legRest < p.legStand - 0.05));
+  // Line tension: number, bar to the grip limit, and the last eight seconds.
+  const bw = Math.min(W * 0.36, 210), bx = hp, by = hp, slack = s.slack > 0.02;
+  g.fillStyle = PANEL; g.fillRect(bx, by, bw, 76 * u);
+  text('Line tension', bx + 8, by + 15 * u, 12 * u, '#c3d6dc');
+  text(slack ? 'Slack' : Math.round(s.tension) + ' N', bx + 8, by + 42 * u, 26 * u, slack ? '#9fb4bd' : tensionColor(s.tension), 'left', 700);
+  text(slack ? s.slack.toFixed(2) + ' m loose' : '≈ ' + Math.round(s.tension / 9.81) + ' kg', bx + bw - 8, by + 42 * u, 13 * u, '#d7e4e8', 'right');
+  const gx = bx + 8, gy = by + 49 * u, gw = bw - 16, gh = 21 * u, top = ep.gripLimit * 1.05;
+  g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(gx, gy, gw, gh);
+  g.strokeStyle = HC.hot; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); const ly = gy + gh - gh * ep.gripLimit / top; g.moveTo(gx, ly); g.lineTo(gx + gw, ly); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = HC.rope; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath();
+  for (let i = 0; i < graph.length; i++) { const x = gx + gw * (1 - (s.time - graph[i][0]) / 8), y = gy + gh - gh * Math.min(1, graph[i][1] / top); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+  // Speed, edge, drag, and how far out or how high.
+  const rows = [['Speed', (Math.hypot(s.vx, s.vy) / MPH).toFixed(0) + ' mph'], ['Boat', (sim.boat.v / MPH).toFixed(0) + ' mph'],
+                ['Edge', Math.abs(s.edge / DEG).toFixed(0) + '°' + (Math.abs(s.edge) > 0.03 ? (s.edge > 0 ? ' right' : ' left') : '')],
+                ['Drag', Math.round(s.drag) + ' N'], [s.airborne ? 'Height' : 'Out from boat', s.airborne ? Math.max(0, s.zb).toFixed(2) + ' m' : Math.abs(s.y).toFixed(1) + ' m']];
+  const rw = small ? 100 : 124, rx = W - hp - rw;
+  g.fillStyle = PANEL; g.fillRect(rx, by, rw, (rows.length * 19 + 7) * u);
+  rows.forEach((r, i) => { text(r[0], rx + 8, by + (19 + i * 19) * u, 12 * u, '#c3d6dc'); text(r[1], rx + rw - 8, by + (19 + i * 19) * u, 15 * u, HC.paper, 'right', 700); });
+  // Gauges: leg load in body weights, and how far the legs are folded.
+  const bwt = ep.riderMass * 9.81, gY = by + (rows.length * 19 + 7) * u, legG = Math.max(0, s.legForce) / bwt, fold = Math.max(0, Math.min(1, (0.84 - (s.z - s.zb)) / 0.31));
+  g.fillStyle = PANEL; g.fillRect(rx, gY, rw, 46 * u);
+  [['Leg load', legG / 6, legG.toFixed(1) + ' g', legG > 5], ['Crouch', fold, loading ? 'loaded' : '', false]].forEach((m, i) => {
+    const y = gY + (11 + i * 21) * u;
+    text(m[0], rx + 8, y, 11 * u, '#c3d6dc'); text(m[2], rx + rw - 8, y, 11 * u, HC.paper, 'right');
+    g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(rx + 8, y + 3 * u, rw - 16, 4 * u);
+    g.fillStyle = m[3] ? '#ff8a5c' : HC.rope; g.fillRect(rx + 8, y + 3 * u, (rw - 16) * Math.max(0, Math.min(1, m[1])), 6 * u);
+  });
+  // Top view: tow point, rope and rider, with the two wake crests running back from the boat.
+  // Full screen on a phone the thumb pads lie over the bottom corners, so the top view moves up beside the readouts.
+  const mw = small ? 74 : full ? 92 : 104, mx = full ? rx - 8 - mw : W - hp - mw, my = full ? by : H - hp - mw, sc = mw / 44;
+  g.fillStyle = PANEL; g.fillRect(mx, my, mw, mw);
+  const ox = mx + mw / 2, oy = my + 14;
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ox, my + 4); g.lineTo(ox, my + mw - 4); g.stroke();
+  g.save(); g.beginPath(); g.rect(mx, my, mw, mw); g.clip();
+  g.strokeStyle = 'rgba(214,236,238,.45)'; g.lineWidth = 1;
+  for (const side of [-1, 1]) { g.beginPath(); for (let d = 0; d <= 36; d += 2) { const yy = oy + d * sc, xx = ox + side * sim.wake.crestY(d - p.towToTransom) * sc; d ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke(); }
+  const mpx = ox + s.y * sc, mpy = oy + (s.cx - s.x) * sc;
+  g.strokeStyle = tensionColor(s.tension); g.lineWidth = 1.5; g.beginPath(); g.moveTo(ox, oy); g.lineTo(mpx, mpy); g.stroke();
+  g.fillStyle = HC.paper; g.fillRect(ox - 3, oy - 3, 6, 6);
+  g.save(); g.translate(mpx, mpy); g.rotate(s.yaw); g.fillStyle = HC.hot; g.fillRect(-2.5, -7, 5, 14); g.restore();
+  g.restore();
+  text('Top view', mx + 6, my + mw - 7, 11 * u, '#a9c4cc', 'left', 500);
+  // Boat only: a cross-section of the wake where the rider is, in the same panel style, beside the top view.
+  const cw = !small && !full ? Math.min(190, W * 0.22) : 0;
+  if (cw) {
+    const chh = 62, cx0 = mx - 8 - cw, cy0 = H - hp - chh, sb = o.s || 20, span = 11, mid = cy0 + 42, k = cw / (2 * span), vz = k * 1.6;
+    g.fillStyle = PANEL; g.fillRect(cx0, cy0, cw, chh);
+    g.beginPath(); g.moveTo(cx0, cy0 + chh);
+    for (let i = 0; i <= 80; i++) { const yy = -span + i / 80 * 2 * span; g.lineTo(cx0 + i / 80 * cw, mid - sim.wake.z(sb, yy) * vz); }
+    g.lineTo(cx0 + cw, cy0 + chh); g.closePath(); g.fillStyle = 'rgba(47,127,149,.7)'; g.fill();
+    const wx = cx0 + cw / 2 + clamp(s.y, -span, span) * k, wz = Math.max(cy0 + 20, mid - s.zb * vz), leg = Math.max(0, s.z - s.zb) * vz;
+    g.save(); g.translate(wx, wz); g.rotate(s.edge * 0.9); g.fillStyle = HC.hot; g.fillRect(-6, -2.5, 12, 2.5); g.fillStyle = HC.paper; g.fillRect(-1, -2.5 - leg, 2, leg); g.restore();
+    text(`Wake ${ft(2 * o.crestY)} wide · ${ft(sim.wake.height(sb))} tall`, cx0 + 6, cy0 + 13, 11, '#a9c4cc', 'left', 500);
+  }
+  // Messages. A fall goes mid screen, as on cable.
+  if (sim.fallen) { text(String(sim.fallen), W / 2, H * 0.4, 34 * u, HC.paper, 'center', 700); text(pad.on ? 'Tap Restart' : 'Press R or Restart', W / 2, H * 0.4 + 26 * u, 16 * u, '#d7e4e8', 'center'); }
+  // Action notices sit on the bottom left edge (Curtis), out of the rider's way: what to do now in rope yellow,
+  // and under it what just happened. Long results break into lines so they stay beside the panels on the right.
+  const notes = [];
+  if (loading) notes.push(['Loaded. Let go to pop', HC.rope]);
+  else if (pilot) notes.push(['Demo riding', HC.rope]);
+  else if (sim.t < 6 && !sim.fallen) notes.push([pad.on ? 'Edge out with your left thumb' : 'Click here, then edge out with A or D', HC.rope]);
+  while (toasts.length && now - toasts[0].t > 5500) toasts.shift();
+  {
+    const room = full ? Math.max(180, W * 0.36) : W - mw - (cw ? cw + 8 : 0) - 3 * hp - 16, F = '"Barlow Condensed", "Arial Narrow", sans-serif';
+    const rows = notes.map(n => ({ a: n[0], b: '', col: n[1], al: 1, fs: 14 * u }));
+    for (let q = toasts.length - 1; q >= 0; q--) { const o = toasts[q], age = (now - o.t) / 1000; rows.push({ a: o.a, b: o.b, col: HC.paper, al: Math.min(1, age / 0.15, 5.5 - age), fs: 11.5 * u }); }   // newest first, older ones under it
+    let y = full ? by + 76 * u + 6 : H - hp;   // full screen: under the line tension panel, clear of the left thumb; otherwise up from the bottom left corner
+    for (const r of rows) {
+      const h = r.fs * 1.5; g.font = `600 ${r.fs}px ${F}`; const wa = g.measureText(r.a).width;
+      g.font = `500 ${r.fs * 0.9}px ${F}`; let sub = r.b; while (sub && wa + 8 + g.measureText(sub).width > room) sub = sub.includes(' · ') ? sub.slice(0, sub.lastIndexOf(' · ')) : '';
+      const w = wa + (sub ? 8 + g.measureText(sub).width : 0) + 14, top = full ? y : y - h;
+      g.globalAlpha = Math.max(0, r.al); g.fillStyle = PANEL; g.fillRect(hp, top, w, h);
+      text(r.a, hp + 7, top + h * 0.72, r.fs, r.col); if (sub) { g.globalAlpha = Math.max(0, r.al) * 0.7; text(sub, hp + 7 + wa + 8, top + h * 0.72, r.fs * 0.9, r.col); }
+      g.globalAlpha = 1; y += (full ? 1 : -1) * (h + 3);
+    }
+  }
+  g.restore();
+}
+function draw(now) {
+  aim();
+  const W = cv.width, H = cv.height, hz = P(cam.x + 4000, cam.y, 0), hy = hz ? hz[1] : H * 0.3;
+  const sky = g.createLinearGradient(0, 0, 0, hy); sky.addColorStop(0, '#7fb4c4'); sky.addColorStop(1, '#d6e8ec');
+  g.fillStyle = sky; g.fillRect(0, 0, W, hy + 1);
+  g.fillStyle = '#35666b'; g.beginPath(); g.moveTo(0, hy + 1);
+  for (let i = 0; i <= 40; i++) g.lineTo(i / 40 * W, hy - 8 - 10 * Math.abs(Math.sin(i * 1.7 + Math.floor(cam.y * 0) ) * Math.cos(i * 0.6)));
+  g.lineTo(W, hy + 1); g.fill();
+  g.fillStyle = '#96c4ce'; g.fillRect(0, hy, W, H - hy);
+  const r = sim.rider, bx = sim.boat.x;
+  waterRows(bx + 46, bx + 9);
+  waterRows(bx + 9 - DX, bx - 2.2);
+  drawBoat();
+  waterRows(bx - 2.2 - DX, r.x + 0.4);
+  drawRider();
+  waterRows(r.x + 0.4 - DX, cam.x + 1);
+  fx.draw(sim.s.time);   // the trail lies on the water in front of the camera, so it goes on after the nearest water
+  hud(now);
+}
+let lastRead = 0;
+function readouts() {
+  const now = performance.now(); if (now - lastRead < 250) return; lastRead = now;
+  const o = sim.out, w = sim.wake, s = o.s || 20, b = C.BOATS[p.boat];
+  const rows = [
+    ['Wake height at the rider', `${ft(w.height(s))} (${w.height(s).toFixed(2)} m)`],
+    ['Wake width at the rider', `${ft(2 * w.crestY(s))} (${(2 * w.crestY(s)).toFixed(1)} m)`],
+    ['Boat with ballast and crew', `${Math.round(w.mass / LB).toLocaleString('en-US')} lb`],
+    ['Hardest pull this run', `${Math.round(sim.peakTension)} N`],
+    ['Best wake to wake', best ? `${ft(best.top)} high, ${best.airtime.toFixed(2)} s` : 'none yet'],
+  ];
+  $('now').innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('');
+}
+syncUI();
+self.__sim = sim; // for poking at the run from the browser console
+requestAnimationFrame(frame);
+}

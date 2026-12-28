@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wakeboard: boat</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef4f4,#06222a);--ink:light-dark(#0d2a31,#e4f1f2);--soft:light-dark(#4a6a70,#9dbcc1);--card:light-dark(#fff,#0c323c);--line:light-dark(#cfdfe0,#1d4a55);--acc:#ff6a2b;--lake:#0c3b47}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--lake);color:#eaf6f7;padding:14px 16px}
+header div,main{max-width:1240px;margin:auto}
+h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:0}
+header p{margin:4px 0 0;color:#b5d5d9;max-width:70ch}
+main{padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:980px){main{grid-template-columns:minmax(0,1fr) 330px;align-items:start}}
+#stage{--tp-acc:#ffd23f;position:relative;background:var(--lake);border-radius:10px;overflow:hidden}
+canvas{display:block;width:100%;aspect-ratio:16/10;touch-action:none}
+button,select{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.go{background:var(--acc);border-color:var(--acc);color:#1b0d05}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.keys{margin:12px 0 0;color:var(--soft)}
+kbd{font:600 13px Barlow,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--card);color:var(--ink)}
+aside{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+h2{font:600 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 8px}
+aside h2:not(:first-child){margin-top:18px}
+label{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-top:10px;font-weight:500}
+label output{color:var(--soft);font-weight:400;font-variant-numeric:tabular-nums}
+label input,label select{grid-column:1/-1}
+input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0;font-variant-numeric:tabular-nums}
+dd{margin:0;text-align:end;font-weight:600}
+small{color:var(--soft);font-size:13px;display:block;margin-top:10px}
+.modes{display:flex;gap:18px}.modes a{color:#ffd23f;font-weight:600;padding:8px 0}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Boat wake and rope pull</h1>
+<p>Edge out wide, cut back in at the wake, bend your knees and let go just before the lip to pop across to the other side.</p>
+<nav class="modes" aria-label="Game modes"><a href="../">All modes</a><a href="../cable/">Cable mode</a></nav></div></header>
+<main>
+<section>
+<div id="stage">
+<canvas id="view" width="1280" height="800" tabindex="0" aria-label="Wakeboarder behind a boat, seen from behind"></canvas>
+</div>
+<div class="bar"><button class="go" id="demo">Show me a wake to wake jump</button><button id="reset">Restart run</button><button id="slow">Slow motion: off</button></div>
+<p class="keys tp-only">Left thumb steers: slide sideways to lean on an edge, a little for a light edge. Push up or down to shift your weight to the nose or tail. Right thumb: hold to bend your knees, let go to pop. Hold a spin button through the pop to pull a spin off the wake; it only comes off a tight line, so cut in hard first. <b>The flick:</b> while holding the right thumb down, slide it and let go. The way it slides is the throw: sideways is a spin, down is a back flip, up is a front flip, a diagonal is both. Keep the left thumb on its edge through the take-off for a backroll; let go of the edge just before it for a tantrum. Up gives a front roll, or a front flip off a held heelside edge. Once in the air, put the right thumb back down to tuck and turn faster, and lift it to open up and slow down for the landing. <b>Raley:</b> no flick. Cut hard, hold the left thumb down and back and pop: the rider lays out. Ease the thumb forward again to bring the board back under before you land. <b>Spin in the air:</b> once you are off the water, push the left thumb sideways and hold it to pull a spin that way, and let go to stop it. The thumb has to come back to the middle first, so an edge still held from the cut does not spin you. Do it during a flip for a mobe.</p>
+<p class="keys tp-hide"><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> lean on an edge. Hold <kbd>Space</kbd> to bend your knees and let go to pop. <kbd>W</kbd> <kbd>S</kbd> shift weight to the nose or tail. Hold <kbd>Q</kbd> or <kbd>E</kbd> through the pop to pull a spin off the wake: it only comes off a tight line, so the harder the cut the faster the spin, and the board keeps turning in the air until you let go and open up. Handle passes happen by themselves. Hold <kbd>Z</kbd> or <kbd>X</kbd> through the pop to throw a back flip or a front flip: with the edge held it is a backroll, with the edge let go a tantrum. Hold <kbd>Space</kbd> in the air to tuck and turn faster. For a raley, cut hard holding <kbd>S</kbd> and pop, then let go of <kbd>S</kbd> to bring the board back under. <kbd>R</kbd> restarts. Click the view first so it takes the keys. In the air, let go of the edge, then push it sideways again and hold to pull a spin (with a flip, that is a mobe).</p>
+</section>
+<aside>
+<h2>Boat and rope</h2>
+<label>Boat<select id="boat"><option value="g23">Nautique G23</option><option value="t250">Axis T250</option></select></label>
+<label>Board rocker<select id="rocker"><option value="1">Three-stage: flat middle, kicked tips, pops straight up</option><option value="0">Continuous: one smooth curve, carries further</option></select></label>
+<label>Boat speed<output id="o-speed"></output><input type="range" id="speed" min="14" max="28" step="0.5"></label>
+<label>Rope length<output id="o-rope"></output><input type="range" id="rope" min="50" max="90" step="1"></label>
+<label>Ballast<output id="o-ballast"></output><input type="range" id="ballast" min="0" max="3600" step="50"></label>
+<label>Rider weight<output id="o-rider"></output><input type="range" id="rider" min="45" max="115" step="1"></label>
+<h2>Right now</h2>
+<dl id="now"></dl>
+<h2>Feel</h2>
+<label>Wake size<output id="o-wsize"></output><input type="range" id="wsize" min="0.5" max="1.6" step="0.05"></label>
+<label>Wake width<output id="o-wspread"></output><input type="range" id="wspread" min="0.6" max="1.2" step="0.05"></label>
+<label>Lip sharpness<output id="o-lip"></output><input type="range" id="lip" min="0.6" max="1.5" step="0.05"></label>
+<label>Lean push<output id="o-bite"></output><input type="range" id="bite" min="0.4" max="1" step="0.05"></label>
+<label>Rope stretch<output id="o-ea"></output><input type="range" id="ea" min="30" max="300" step="10"></label>
+<div class="bar"><button id="defaults">Back to defaults</button></div>
+<small>Boat sizes, weights and the wake's height come from published figures. The feel sliders are guesses to tune by riding.</small>
+</aside>
+</main>
+<script src="../engine/physics.js?v=c7454cc0"></script>
+<script src="wake-core.js?v=52c5886d"></script>
+<script src="../engine/touch.js?v=b077db3d"></script>
+<script src="../engine/rider-view.js?v=a00c17eb"></script>
+<script src="../engine/water-fx.js?v=02dd76c0"></script>
+<script src="game.js?v=6a6ce406"></script>
+</body>
+</html>

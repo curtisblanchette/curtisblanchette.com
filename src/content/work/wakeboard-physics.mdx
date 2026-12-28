@@ -1,0 +1,82 @@
+---
+title: Wakeboard Physics Engine
+client: Personal R&D
+role: Architect & Engineer
+year: "2026"
+summary: A wakeboarding physics engine that runs in the browser. One rider, rope and board model drives two modes, behind a boat and on an overhead cable. It steps at 960 Hz in real units, gives the same result for the same inputs, and is written so it can move to Unreal.
+tags: ["Game Physics", "JavaScript", "Canvas", "Simulation", "Unreal"]
+visibility: public
+---
+
+## Play it
+
+- [Boat mode](/wakeboard/boat/): cut in at the wake and jump from one side to the other.
+- [Cable mode](/wakeboard/cable/): ride a 2 tower or full circle cable with kickers, rails and pipes.
+
+Both run in the browser on a phone or a computer. The graphics are simple shapes on purpose. This is a prototype for working out how the riding should feel, and I'm looking for people to test it. Send what felt wrong to [hello@curtisblanchette.com](mailto:hello@curtisblanchette.com).
+
+![A rider in the air above a boat wake, with line tension, speed and height readouts](/images/wakeboard/boat.png)
+
+## The problem
+
+In wakeboarding, height comes from the rope. A rider edges away from the boat or cable, the line loads up, and that stored load turns into speed and lift at the wake or the kicker. Timing, edge angle and line tension all feed each other.
+
+I wanted a jump to come out of those forces. If a player cuts harder, the line should pull harder and the jump should go bigger, with no jump height written anywhere in the code.
+
+## One rider, two modes
+
+The first versions were two separate prototypes, each with its own rider. I merged them into one engine with one rule: a mode can change the board, the tow point, the rope, the rider's weight and the setting. Legs, grip, edging, pop, spins and falls have one set of values.
+
+```
+   ┌── boat mode ───────────┐     ┌── cable mode ──────────┐
+   │ rigid tow point        │     │ carrier that gives     │
+   │ wake as moving water   │     │ towers, kickers, rails │
+   └───────────┬────────────┘     └───────────┬────────────┘
+               └──────────────┬───────────────┘
+                  ┌───────────▼────────────┐
+                  │ physics engine, 960 Hz │
+                  │ rope · board · legs    │
+                  │ edge · spin · ragdoll  │
+                  └───────────┬────────────┘
+                  ┌───────────▼────────────┐
+                  │ rider view · water fx  │
+                  │ touch, keys, gamepad   │
+                  └────────────────────────┘
+```
+
+## How it works
+
+- **Rope.** A spring that can only pull. It goes slack when the rider outruns it and snatches when it comes tight.
+- **Board.** A planing plate. Lift comes from Savitsky's planing formula, using speed, wetted length and the angle the water meets the base.
+- **Edge.** Leaning pushes on the water. Most of that push goes into the line as tension, and the rest moves the rider across.
+- **Legs.** A spring and damper between the board and the body. Crouching shortens it and letting go drives it straight. That push is the pop.
+- **Wake.** A fixed shape that travels with the boat. Its height is pinned to a published measurement of 1.1 ft at 100 ft behind a Nautique G23, then scaled up for feel. Its width comes from wave speed against boat speed, so a faster boat makes a narrower wake.
+- **Falls.** A 14 point ragdoll with joint limits. It starts from the pose, speed and spin the rider had when things went wrong.
+
+![A rider edging hard on the cable, throwing spray, with the line at 700 newtons](/images/wakeboard/cable.png)
+
+## Engineering notes
+
+- **Fixed step, same result every time.** The engine steps at 1/960 s no matter how fast the screen draws. The same inputs give the same run, so I can compare two versions of the physics jump by jump.
+- **No drawing in the engine.** It has no browser calls, which keeps it portable. It uses metres, kilograms and newtons with Unreal's axes, so positions only need multiplying by 100.
+- **Every number says where it came from.** Defaults are tagged as sourced, derived or guessed. The shared engine has 147 tags and 131 of them are guesses. Those are the ones to tune by riding.
+- **Scripted riders.** A demo pilot uses the same controls as a player. The button in boat mode that shows a wake to wake jump is running real physics.
+
+## A bug worth writing down
+
+Players let go of the crouch a little early, so boat mode has a timing assist. It holds the pop until just before the lip of the wake. That works when you swing in fast. When you drift up the wake slowly the lip is a long way off, and the assist kept waiting. In one test the pop started 0.64 s after the button was released.
+
+My first fix faded the assist out below 4 m/s of sideways speed. The lag went away and wake jumps got harder. I had taken the help away from medium swings too, and one test jump fell from 1.92 m to 0.78 m.
+
+So I compared the old and new physics across 48 combinations of cut strength and release timing, and moved the cutoff to where a drift becomes a swing.
+
+| | Original | First fix | Final |
+|---|---|---|---|
+| Slow drift, delay before the pop | 0.64 s | 0 s | 0 s |
+| Medium swing, jump height | 1.92 m | 0.78 m | 1.92 m |
+
+An assist is part of the physics as far as the player can tell. It needs the same testing as the forces do.
+
+## What's still a guess
+
+The shape of the wake's lip, the tower height and most of the rider's values are tuned by feel. I found no published line loads for wakeboarding to check against. The next step is to get riders on it and see where it disagrees with them.
