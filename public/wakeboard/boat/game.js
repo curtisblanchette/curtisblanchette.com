@@ -64,7 +64,6 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 /* thumb pads for phones: sideways is an analog edge, up and down shift weight to the nose or tail */
 const pad = TouchPad.mount({ stage: $('stage'), up: 'Weight to nose', down: 'Weight to tail', spin: true, onTouch: () => pilot = null, buttons: [{ label: 'Restart', tap: () => restart() }] });   // full screen on a phone held sideways: Restart sits at the top of the view
 $('reset').addEventListener('click', () => { restart(); cv.focus(); });
-$('demo').addEventListener('click', () => { restart(); pilot = new C.DemoPilot(1, 13); });
 $('slow').addEventListener('click', () => { slow = !slow; $('slow').textContent = 'Slow motion: ' + (slow ? 'on' : 'off'); });
 cv.addEventListener('pointerdown', () => cv.focus());
 /* The drawing buffer takes the shape of the view, so it can fill a phone screen held sideways. 1280 wide at least, as it always was. */
