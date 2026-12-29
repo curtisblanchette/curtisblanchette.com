@@ -1,6 +1,6 @@
 /* tricks.js: the trick list, drawn as stick dials.
  *
- * Each trick shows the stick as a clock: where the thumb sits in the cut (hollow dot), the way it rolls (line and
+ * Each trick shows the stick as a clock: where the throw starts (hollow dot, the middle), the way it is thrown (line and
  * arrow), and the zone it has to end in (yellow). Everything is written for a regular rider (toes on the right of
  * the clock) and mirrored for goofy, the same way the engine turns the stick into "toward the toes".
  *
@@ -29,14 +29,14 @@ self.WakeTricks = (() => {
       { name: 'Tail press or manual', how: 'Stick straight back with no edge held. The longer the hold, the further the rider pokes out over the tail.', dials: [{ stick: 'L', hold: 180, zones: [[180 - H, 180 + H]] }] },
       { name: 'Nose press', how: 'Stick straight up. On a rail or box any time; on the water only once the board is buttered round. Cable boards only do this easily, boat boards have fins.', dials: [{ stick: 'L', hold: 0, zones: [[-H, H]] }] },
     ] },
-    { id: 'inverts', title: 'Flips and rolls', note: 'Left stick, thrown as you let go of the pop. The edge you cut in on and where the stick ends pick the trick. A flick counts. Holding the stick to the landing over-rotates.', tricks: [
+    { id: 'inverts', title: 'Flips and rolls', note: 'Left stick, thrown as you let go of the pop. Throw the stick straight at the zone from wherever it is: it does not have to be rolled there. The edge you cut in on and where the stick ends pick the trick. A flick counts. Holding the stick to the landing over-rotates.', tricks: [
       { name: 'Tantrum', edge: 'Heelside or no edge', how: 'Come off the heel edge just before the lip and push back. The rider squares up to the wake and the edge catching on the lip kicks the backflip. The zone is the bottom of the stick, wider on the side you cut in on. Off a toeside edge a push back is never a tantrum: it is the toeside backroll.', dials: [{ stick: 'L', path: ['c', 180], zones: [[180 - TANT_OFF, 180 + TANT_OFF]] }] },
-      { name: 'Backroll', edge: 'Heelside', how: 'Cut in on the heels, then roll the thumb round the bottom and on across to the other side as you pop. The roll is the weight going over the tail. Stopping at the bottom is a tantrum.', dials: [{ stick: 'L', path: [255, 130], zones: zBackHeel }] },
-      { name: 'Toeside backroll', edge: 'Toeside', how: 'Cut in on the toes and throw back as you pop: straight back, or rolled round the bottom to either side. Any throw back off the toes is this roll.', dials: [{ stick: 'L', path: [105, 180], zones: zBackToe }] },
-      { name: 'Front roll', edge: 'Heelside', how: 'Cut in on the heels and roll the thumb straight up to 12 as you pop. Over the nose.', dials: [{ stick: 'L', path: [270, 360], zones: [[-H, H]] }] },
-      { name: 'Front flip', edge: 'Heelside', how: 'Cut in hard on the heels, then roll the thumb up and to one side. Chest first over the toes.', dials: [{ stick: 'L', path: [255, 315], zones: zFwdSide }] },
-      { name: 'Toeside front roll', edge: 'Toeside', how: 'Cut in on the toes and roll the thumb up to 12, or up and toward the heels.', dials: [{ stick: 'L', path: [90, 0], zones: [[360 - W, 360 + H]] }] },
-      { name: 'Scarecrow', edge: 'Toeside', how: 'Cut in on the toes, then push up and toward the toes. The rider looks under the lead shoulder, rolls forward and lands switch.', dials: [{ stick: 'L', path: [105, 45], zones: [[H, W]] }] },
+      { name: 'Backroll', edge: 'Heelside', how: 'Cut in on the heels, then throw the stick back and across to the far side as you pop, 7 or 8 o\'clock riding goofy, 4 or 5 regular. Thrown to the bottom it is a tantrum.', dials: [{ stick: 'L', path: ['c', 130], zones: zBackHeel }] },
+      { name: 'Toeside backroll', edge: 'Toeside', how: 'Cut in on the toes and throw back as you pop: straight back or back to either side. Any throw back off the toes is this roll.', dials: [{ stick: 'L', path: ['c', 180], zones: zBackToe }] },
+      { name: 'Front roll', edge: 'Heelside', how: 'Cut in on the heels and throw the stick straight up to 12 as you pop. Over the nose.', dials: [{ stick: 'L', path: ['c', 0], zones: [[-H, H]] }] },
+      { name: 'Front flip', edge: 'Heelside', how: 'Cut in hard on the heels, then throw the stick up and to one side. Chest first over the toes.', dials: [{ stick: 'L', path: ['c', 315], zones: zFwdSide }] },
+      { name: 'Toeside front roll', edge: 'Toeside', how: 'Cut in on the toes and throw the stick up to 12, or up and toward the heels.', dials: [{ stick: 'L', path: ['c', 0], zones: [[360 - W, 360 + H]] }] },
+      { name: 'Scarecrow', edge: 'Toeside', how: 'Cut in on the toes, then throw the stick up and toward the toes. The rider looks under the lead shoulder, rolls forward and lands switch.', dials: [{ stick: 'L', path: ['c', 45], zones: [[H, W]] }] },
       { name: 'Raley', edge: 'Loaded line', how: 'No throw. Lean back against the rope through the whole cut and keep the stick back as you pop: the rider lays out. Ease the stick forward to bring the board back under.', dials: [{ stick: 'L', hold: 240, zones: [[180 + TANT_FAR, 180 + W]] }] },
     ] },
     { id: 'spins', title: 'Spins', note: 'Left stick in the air. Let the stick come back to the middle after take-off, then push sideways and hold. A light push is a slow spin. Let go to stop. Handle passes happen by themselves.', tricks: [
@@ -121,7 +121,7 @@ self.WakeTricks = (() => {
   function html() {
     const flip = stance === 'goofy', toes = flip ? 'left (9)' : 'right (3)', heels = flip ? 'right (3)' : 'left (9)';
     let s = `<div class="tl">
-<p class="lede">The stick is drawn as a clock. The hollow dot is where the thumb sits in the cut, the line is the way it rolls and the yellow zone is where it has to end. This is what the engine reads today, on both cable and boat.</p>
+<p class="lede">The stick is drawn as a clock. The line is the way the stick is thrown and the yellow zone is where it has to end. A throw goes straight there from wherever the thumb is; nothing has to be rolled. This is what the engine reads today, on both cable and boat.</p>
 <div class="ctl"><span class="seg" role="group" aria-label="Stance"><button data-stance="regular" aria-pressed="${!flip}">Regular</button><button data-stance="goofy" aria-pressed="${flip}">Goofy</button></span>
 <span class="sides">Riding forward: toes are ${toes}, heels are ${heels}. Riding switch they swap.</span></div>
 <div class="chips" role="group" aria-label="Show">${[['all', 'All']].concat(GROUPS.map(g => [g.id, g.title])).map(c => `<button data-filter="${c[0]}" aria-pressed="${filter === c[0]}">${c[1]}</button>`).join('')}</div>`;
