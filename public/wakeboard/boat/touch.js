@@ -100,20 +100,54 @@ const TouchPad = (() => {
   .tp-left{border-right:0}
 }`;
 
+  // One thumb on one pad. The thumb is followed two ways at once, by pointer events and by touch events, because a
+  // phone can drop either: the lift can go missing, or the system can cancel the pointer while the thumb is still
+  // down (a gesture, a banner, the window losing focus). Either would leave the stick frozen, so:
+  //   - a lift seen by either kind of event lets go;
+  //   - a thumb that is still down and moving after the pad let go of it is picked up again where it is;
+  //   - a new press on a pad that still thinks it is held, with no finger left on it, takes the pad over.
   function track(el, on) {
-    let id = null;
+    let id = null, tid = null;      // the pointer being followed, or, after a pick-up, the touch being followed
+    let fingers = 0, startedAt = -1e9, heldAt = -1e9;   // touches on this pad as the last touch event saw them, when one last landed, and when the pad was last taken hold of
+    const held = () => id !== null || tid !== null;
+    const drop = e => { id = tid = null; on.up(e); };
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     el.addEventListener('pointerdown', e => {
-      if (id !== null) return;
-      id = e.pointerId; try { el.setPointerCapture(id); } catch (err) { /* older browsers */ }
+      if (held()) {
+        // Only a touch can take over, and only when no other finger is on the pad: the old hold is a lift that went missing.
+        const others = fingers - (now() - startedAt < 120 ? 1 : 0);
+        if (e.pointerType !== 'touch' || others > 0) return;
+        drop();
+      }
+      id = e.pointerId; heldAt = now(); try { el.setPointerCapture(id); } catch (err) { /* older browsers */ }
       e.preventDefault(); e.stopPropagation(); on.down(e);
     });
     el.addEventListener('pointermove', e => { if (e.pointerId === id && on.move) on.move(e); });
-    const end = e => { if (e.pointerId !== id) return; id = null; on.up(e); };
+    const end = e => { if (e.pointerId !== id) return; drop(e); };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, end);
     // Stops the page scrolling, zooming or opening the text loupe under a held thumb.
-    el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    el.addEventListener('touchstart', e => {
+      fingers = e.targetTouches.length; startedAt = now(); e.preventDefault();
+      // This is the only finger on the pad, yet the pad has been held since before it landed: that hold is a lift that went missing.
+      if (held() && fingers === 1 && startedAt - heldAt > 120 && e.changedTouches.length) { drop(); tid = e.changedTouches[0].identifier; heldAt = startedAt; on.down(e.changedTouches[0]); }
+    }, { passive: false });
+    el.addEventListener('touchmove', e => {
+      fingers = e.targetTouches.length;
+      if (id !== null) return;                                  // the pointer is being followed: nothing to do
+      const list = e.changedTouches;
+      if (tid === null) { if (!list.length) return; tid = list[0].identifier; heldAt = now(); on.down(list[0], true); if (on.move) on.move(list[0]); return; }   // still down after the pad let go: pick it up, from where the stick was centred if it can
+      for (let i = 0; i < list.length; i++) if (list[i].identifier === tid && on.move) on.move(list[i]);
+    }, { passive: true });
+    const lifted = e => {
+      fingers = e.targetTouches.length;
+      if (!held()) return;
+      let mine = fingers === 0;                                 // no finger left on the pad: whatever was held is gone
+      for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === tid) mine = true;
+      if (mine) drop();
+    };
+    el.addEventListener('touchend', lifted); el.addEventListener('touchcancel', lifted);
     el.addEventListener('contextmenu', e => e.preventDefault());
-    return () => { if (id !== null) { id = null; on.up(); } };
+    return () => { if (held()) drop(); };
   }
 
   function mount(o) {
@@ -139,7 +173,7 @@ const TouchPad = (() => {
 
     // ----- left pad: floating stick -----
     // The ring rests in the middle of the pad, or in the bottom corner when the pads lie over a full screen view.
-    let ox = 0, oy = 0;
+    let ox = 0, oy = 0, was = null;                        // was: where the stick was centred when it was last let go, for a thumb that turns out to be still down
     const home = () => [ring.offsetLeft + RADIUS, ring.offsetTop + RADIUS];
     const place = (dx, dy) => { knob.style.transform = `translate(${ox + dx}px,${oy + dy}px)`; ring.style.transform = `translate(${ox}px,${oy}px)`;
       left.style.setProperty('--tp-ox', ox + 'px'); left.style.setProperty('--tp-oy', oy + 'px'); };   // the labels follow the ring over a full screen view
@@ -157,15 +191,17 @@ const TouchPad = (() => {
       changed();
     };
     const dropStick = track(left, {
-      down(e) {
+      down(e, again) {
         const r = left.getBoundingClientRect(), m = RADIUS + 6, h = home();
         const lim = (v, at, size) => Math.max(Math.min(0, m - at), Math.min(Math.max(0, size - m - at), v));
         ox = lim(e.clientX - (r.left + h[0]), h[0], r.width); oy = lim(e.clientY - (r.top + h[1]), h[1], r.height);
+        // Picked up again while still down: keep the old centre if the thumb is still near it, so a held edge carries on.
+        if (again && was && Math.hypot(e.clientX - (r.left + h[0]) - was[0], e.clientY - (r.top + h[1]) - was[1]) < RADIUS * 2.5) { ox = was[0]; oy = was[1]; }
         left.classList.add('tp-live'); touched(); stick(e);
       },
       move: stick,
       up() {
-        ox = oy = 0; place(0, 0); left.classList.remove('tp-live'); state.x = state.y = state.ya = 0;
+        was = [ox, oy]; ox = oy = 0; place(0, 0); left.classList.remove('tp-live'); state.x = state.y = state.ya = 0;
         for (const s of ['.tp-up', '.tp-down', '.tp-l', '.tp-r']) lit(q(left, s), false);
         changed();
       }
