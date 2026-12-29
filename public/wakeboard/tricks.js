@@ -9,7 +9,8 @@
  *   THROW_AT      p.stickFlipAt: how far up or down the left stick must go to count as a throw
  *   STRAIGHT      how far sideways still counts as straight up or straight back (tantrum, front roll)
  *   GRAB_END      degrees either side of 12 and 6 that are the nose and tail grab
- *   TANT_*        tantrumZone: degrees of thumb round from 6 o'clock that are still the tantrum. NEAR is the side he
+ *   TANT_*        tantrumZone: degrees of thumb round from 6 o'clock that are still the tantrum. Heel edge or no edge only (off the toes a
+ *                 throw back is always the toeside backroll). NEAR is the side he
  *                 is cutting on, FAR the other side, OFF with no edge (engine params tantrumNear, tantrumFar and
  *                 tantrumOff are the same angles as the engine reads the stick, which rounds the corners)
  */
@@ -19,7 +20,7 @@ self.WakeTricks = (() => {
   const W = Math.round(Math.acos(THROW_AT) * 180 / Math.PI);          // how far round from 12 or 6 a full push is still a throw
 
   // Angles are degrees clockwise from 12 o'clock, regular stance. path: 'c' is the middle of the stick.
-  const zBackHeel = [[180 - W, 180 - TANT_FAR], [180 + TANT_NEAR, 180 + W]], zBackToe = [[180 - W, 180 - TANT_NEAR], [180 + TANT_FAR, 180 + W]], zFwdSide = [[H, W], [360 - W, 360 - H]];
+  const zBackHeel = [[180 - W, 180 - TANT_FAR], [180 + TANT_NEAR, 180 + W]], zBackToe = [[180 - W, 180 + W]], zFwdSide = [[H, W], [360 - W, 360 - H]];
   const GROUPS = [
     { id: 'basics', title: 'Riding', note: 'Left stick. Steering follows the camera: push the way you want to go.', tricks: [
       { name: 'Cut', how: 'Push sideways to edge. A small push is a light edge.', dials: [{ stick: 'L', path: ['c', 90], zones: [[60, 120]] }] },
@@ -29,9 +30,9 @@ self.WakeTricks = (() => {
       { name: 'Nose press', how: 'Stick straight up. On a rail or box any time; on the water only once the board is buttered round. Cable boards only do this easily, boat boards have fins.', dials: [{ stick: 'L', hold: 0, zones: [[-H, H]] }] },
     ] },
     { id: 'inverts', title: 'Flips and rolls', note: 'Left stick, thrown as you let go of the pop. The edge you cut in on and where the stick ends pick the trick. A flick counts. Holding the stick to the landing over-rotates.', tricks: [
-      { name: 'Tantrum', edge: 'Any edge', how: 'Come off the edge just before the lip and push back. The rider squares up to the wake and the edge catching on the lip kicks the backflip. The zone is the bottom of the stick, wider on the side you cut in on.', dials: [{ stick: 'L', path: ['c', 180], zones: [[180 - TANT_OFF, 180 + TANT_OFF]] }] },
+      { name: 'Tantrum', edge: 'Heelside or no edge', how: 'Come off the heel edge just before the lip and push back. The rider squares up to the wake and the edge catching on the lip kicks the backflip. The zone is the bottom of the stick, wider on the side you cut in on. Off a toeside edge a push back is never a tantrum: it is the toeside backroll.', dials: [{ stick: 'L', path: ['c', 180], zones: [[180 - TANT_OFF, 180 + TANT_OFF]] }] },
       { name: 'Backroll', edge: 'Heelside', how: 'Cut in on the heels, then roll the thumb round the bottom and on across to the other side as you pop. The roll is the weight going over the tail. Stopping at the bottom is a tantrum.', dials: [{ stick: 'L', path: [255, 130], zones: zBackHeel }] },
-      { name: 'Toeside backroll', edge: 'Toeside', how: 'Cut in on the toes and roll the thumb round the bottom to the other side as you pop.', dials: [{ stick: 'L', path: [105, 230], zones: zBackToe }] },
+      { name: 'Toeside backroll', edge: 'Toeside', how: 'Cut in on the toes and throw back as you pop: straight back, or rolled round the bottom to either side. Any throw back off the toes is this roll.', dials: [{ stick: 'L', path: [105, 180], zones: zBackToe }] },
       { name: 'Front roll', edge: 'Heelside', how: 'Cut in on the heels and roll the thumb straight up to 12 as you pop. Over the nose.', dials: [{ stick: 'L', path: [270, 360], zones: [[-H, H]] }] },
       { name: 'Front flip', edge: 'Heelside', how: 'Cut in hard on the heels, then roll the thumb up and to one side. Chest first over the toes.', dials: [{ stick: 'L', path: [255, 315], zones: zFwdSide }] },
       { name: 'Toeside front roll', edge: 'Toeside', how: 'Cut in on the toes and roll the thumb up to 12, or up and toward the heels.', dials: [{ stick: 'L', path: [90, 0], zones: [[360 - W, 360 + H]] }] },

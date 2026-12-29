@@ -16,7 +16,7 @@
   const KEY = 'wake-game-mode';
   // Every file this script loads itself (the mode's index.html and that page's scripts) gets this on the end of its
   // address. A publisher that stamps files against caching sets it here, for example '?v=3f2a'.
-  const STAMP = '?v=190dc1be';
+  const STAMP = '?v=a74741bf';
 
   // ---- which mode: the address (#cable, #boat) first, then what was ridden last --------------------------
   const fromHash = () => (location.hash || '').slice(1).toLowerCase();

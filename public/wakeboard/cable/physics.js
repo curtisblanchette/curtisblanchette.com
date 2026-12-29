@@ -154,7 +154,7 @@
     railSpinPull: 11, railSpinDrag: 1.1, spinTaut: 120, spinSlack: 15,   // rad/s2 at a tight line; 1/s fade with nothing held; N of line tension for a full pull and for none
     minReach: 0.18,       // m     [G] least room to balance with on any rail: on a thin pipe the rider balances with the upper body too
     slideReach: 0.3,      // m     [G] extra room to balance with the board turned across a rail
-    edgeBlend: true, pressRise: 1.6, pressLowKeep: 0.15, tantrumWide: true, tantrumNear: 57.5, tantrumOff: 53.5, tantrumFar: 40, tantrumSquare: 30, tantrumTrip: true, returnOnRail: true, footLean: true, footHalf: 0.29, tipSlip: true, tipSlipHold: 0.25, tipReach: 0.28, tipOnly: 0.66, oneHandPress: false, edgeHang: 0.35,       // m     [G] how far outside a ledge or rail's corner the hips can hang while sliding its 90 degree edge
+    edgeBlend: true, pressRise: 1.6, pressLowKeep: 0.15, tantrumWide: true, tantrumHeelOnly: true, tantrumNear: 57.5, tantrumOff: 53.5, tantrumFar: 40, tantrumSquare: 30, tantrumTrip: true, returnOnRail: true, footLean: true, footHalf: 0.29, tipSlip: true, tipSlipHold: 0.25, tipReach: 0.28, tipOnly: 0.66, oneHandPress: false, edgeHang: 0.35,       // m     [G] how far outside a ledge or rail's corner the hips can hang while sliding its 90 degree edge
     edgeBand: 0.1,        // m     [G] how close to the corner the hips must be for the board to drop onto the edge
     edgeRoll: 24,         // deg   [G] how far the board tips over the corner in an edge slide
     passAt: 190,          // deg   [G] how far round the body turns before the handle goes behind the back to the other hand
@@ -1947,6 +1947,9 @@
   function tantrumZone(s, p, sx, mag) {
     const st = p.stance < 0 ? -1 : 1, cs = Math.cos(s.spin) < 0 ? -1 : 1, tw = (sx || 0) * st * cs, k = Math.atan2(tw, Math.max(0.3, mag || 1)) / DEG;   // degrees round from straight back, as the engine reads the stick (it rounds the corners: 25 deg of thumb reads 38, 45 reads 55)
     const ec = s.edgeCut || 0, e = Math.abs(ec) > 0.1 && ec * (s.edgeMem || 0) < 0 ? ec : s.edgeMem || 0, side = e > 0.05 ? 1 : e < -0.05 ? -1 : 0;
+    // Curtis, same day: "A toeside edge of wake jump backflip isn't a tantrum, it's a toeside back roll". Off his toes a
+    // throw back is always the toeside backroll, wherever the stick ends at the bottom: no tantrum and no squaring up.
+    if (p.tantrumHeelOnly && side > 0) return false;
     if (!p.tantrumWide) return Math.abs(tw) <= 0.3;
     if (!side) return Math.abs(k) <= p.tantrumOff;
     return k * side >= 0 ? Math.abs(k) <= p.tantrumNear : Math.abs(k) <= p.tantrumFar;
