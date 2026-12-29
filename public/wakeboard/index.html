@@ -3,33 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wakeboard playtest</title>
-<meta name="description" content="A wakeboarding game prototype. Ride behind a boat or on a cable.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.svg">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<title>Wakeboarding prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#082029;--panel:#0e2f3b;--line:#1f4a58;--ink:#f4f8f7;--dim:#a9c4cc;--rope:#ffd23f}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,system-ui,sans-serif}
-main{max-width:860px;margin:auto;padding:40px 20px 60px}
-h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
-h1{font-size:44px}h2{font-size:30px}
-p{margin:8px 0 0;color:var(--dim);max-width:62ch}
-.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:28px 0}
-.modes a{display:block;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
-.modes a:hover{border-color:var(--rope)}p a{color:var(--rope)}a:focus-visible{outline:2px solid var(--rope);outline-offset:3px}
-.modes b{display:block;margin-top:14px;color:var(--rope)}
+/* The shell only owns the bar at the top and the menu. Each mode brings its own page styles. */
+:root{--wg-bg:#082029}
+html{background:var(--wg-bg)}
+body{margin:0;background:var(--wg-bg)}
+#wg-shell{display:block}
+#wg-mode:empty{min-height:60vh}
 </style>
 </head>
-<body><main>
-<h1>Wakeboard playtest</h1>
-<p>An early prototype with simple shapes. The riding is what needs testing. It runs in the browser on a phone or a computer.</p>
-<div class="modes">
-<a href="boat/"><h2>Boat</h2><p>Cut in at the wake and jump from one side to the other.</p><b>Ride the boat</b></a>
-<a href="cable/"><h2>Cable</h2><p>Ride a 2 tower or full circle cable with kickers, rails and pipes.</p><b>Ride the cable</b></a>
-</div>
-<p>On a phone, turn it sideways and use both thumbs. On a computer, use the keyboard or a game controller. The controls are listed under each game.</p>
-<p>Tell me what felt wrong at <a href="mailto:hello@curtisblanchette.com?subject=Wakeboard%20playtest">hello@curtisblanchette.com</a>, or read <a href="/work/wakeboard-physics/">how it was built</a>.</p>
-</main></body>
+<body>
+<div id="wg-shell"></div>
+<div id="wg-mode"></div>
+<script src="tricks.js?v=1171eddd"></script>
+<script src="shell.js?v=1171eddd"></script>
+</body>
 </html>

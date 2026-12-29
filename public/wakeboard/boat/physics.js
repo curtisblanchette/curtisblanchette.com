@@ -154,7 +154,7 @@
     railSpinPull: 11, railSpinDrag: 1.1, spinTaut: 120, spinSlack: 15,   // rad/s2 at a tight line; 1/s fade with nothing held; N of line tension for a full pull and for none
     minReach: 0.18,       // m     [G] least room to balance with on any rail: on a thin pipe the rider balances with the upper body too
     slideReach: 0.3,      // m     [G] extra room to balance with the board turned across a rail
-    edgeBlend: true, pressRise: 1.6, pressLowKeep: 0.15, returnOnRail: true, footLean: true, footHalf: 0.29, tipSlip: true, tipSlipHold: 0.25, oneHandPress: false, edgeHang: 0.35,       // m     [G] how far outside a ledge or rail's corner the hips can hang while sliding its 90 degree edge
+    edgeBlend: true, pressRise: 1.6, pressLowKeep: 0.15, tantrumWide: true, tantrumHeelOnly: true, tantrumNear: 57.5, tantrumOff: 53.5, tantrumFar: 40, tantrumSquare: 30, tantrumTrip: true, returnOnRail: true, footLean: true, footHalf: 0.29, tipSlip: true, tipSlipHold: 0.25, tipReach: 0.28, tipOnly: 0.66, oneHandPress: false, edgeHang: 0.35,       // m     [G] how far outside a ledge or rail's corner the hips can hang while sliding its 90 degree edge
     edgeBand: 0.1,        // m     [G] how close to the corner the hips must be for the board to drop onto the edge
     edgeRoll: 24,         // deg   [G] how far the board tips over the corner in an edge slide
     passAt: 190,          // deg   [G] how far round the body turns before the handle goes behind the back to the other hand
@@ -498,7 +498,7 @@
         if (f.pairOf && acr) continue;                                    // the pair holds a board that is across; one pipe alone holds a board that runs along it
         if (f.twin && !acr && Math.abs(ac) > f.twin.deckW / 2) continue;  // straight on, the pair is only the deck between the pipes
         let tw = 0; if (acr) { tw = Math.abs(ac) - f.twin.sep / 2; if (CONTACT && Math.abs(tw) > f.twin.pw / 2) continue; }   // across: only the two crowns hold the board up, the gap between them and the water outside hold nothing
-        if (al < 0 || al > f.L || Math.abs(ac) > Math.max(p.minHang, f.W / 2 + ((f.Wb || f.W) >= EDGE_MIN_W ? p.edgeHang : p.railMargin), p.footLean && Math.abs(Math.sin(s.yaw + s.spin - Math.atan2(sn, c))) > 0.6 ? f.W / 2 + p.footHalf + 0.1 : 0)) continue;   // board across it: he is on it as long as a foot is over it
+        if (al < 0 || al > f.L || Math.abs(ac) > Math.max(p.minHang, f.W / 2 + ((f.Wb || f.W) >= EDGE_MIN_W ? p.edgeHang : p.railMargin), p.footLean && Math.abs(Math.sin(s.yaw + s.spin - Math.atan2(sn, c))) > 0.6 ? f.W / 2 + p.footHalf + p.tipReach : 0)) continue;   // board across it: he is on it as long as a foot is over it
         const rl = rampLength(p, f);
         H = f.H;
         if (al < rl) { const t = al / rl; H *= t * t * (3 - 2 * t); sl = 6 * f.H / rl * t * (1 - t); }
@@ -1212,9 +1212,9 @@
       // Only the very tip on a rail or box, with his weight out past it: nothing can hold him up there (Curtis: the nose
       // and tail were "acting like a spring on some tip of board landings on rails"). The feet used to lever the board
       // level about that tip and throw him up off it. Now the tip carries only a little and scrapes off: he misses the rail.
-      if (p.tipSlip && Nn > 0 && tType === 2 && Math.abs(cen / Nn) > 0.6 * p.boardLength / 1.5) { const cap = p.tipSlipHold * (p.riderMass + p.boardMass) * 9.81, k = Math.min(1, cap / Nn); Nn *= k; tq *= k; cen *= k; cx3 *= k; cy3 *= k; cz3 *= k; nose *= k; tail *= k; s.tipSlipT = (s.tipSlipT || 0) + dt; } else s.tipSlipT = 0;
+      if (p.tipSlip && Nn > 0 && tType === 2 && Math.abs(cen / Nn) > p.tipOnly * p.boardLength / 1.5) { const cap = p.tipSlipHold * (p.riderMass + p.boardMass) * 9.81, k = Math.min(1, cap / Nn); Nn *= k; tq *= k; cen *= k; cx3 *= k; cy3 *= k; cz3 *= k; nose *= k; tail *= k; s.tipSlipT = (s.tipSlipT || 0) + dt; } else s.tipSlipT = 0;
       // The same for a board across a rail with no foot over it at all: it cannot ride along level on its tip with him out beside the rail.
-      if (p.footLean && p.tipSlip && Nn > 0 && tType === 2 && !s.tipSlipT) { const f = s.features[tFi]; frame(f, s.x, s.y); if (Math.abs(Math.sin(bh - Math.atan2(FR.s, FR.c))) > 0.6 && FR.al > 0 && FR.al < f.L && Math.abs(FR.ac) > f.W / 2 + p.footHalf + 0.1) { const cap = p.tipSlipHold * (p.riderMass + p.boardMass) * 9.81, k = Math.min(1, cap / Nn); Nn *= k; tq *= k; cen *= k; cx3 *= k; cy3 *= k; cz3 *= k; nose *= k; tail *= k; s.tipSlipT = dt; } }
+      if (p.footLean && p.tipSlip && Nn > 0 && tType === 2 && !s.tipSlipT) { const f = s.features[tFi]; frame(f, s.x, s.y); if (Math.abs(Math.sin(bh - Math.atan2(FR.s, FR.c))) > 0.6 && FR.al > 0 && FR.al < f.L && Math.abs(FR.ac) > f.W / 2 + p.footHalf + p.tipReach) { const cap = p.tipSlipHold * (p.riderMass + p.boardMass) * 9.81, k = Math.min(1, cap / Nn); Nn *= k; tq *= k; cen *= k; cx3 *= k; cy3 *= k; cz3 *= k; nose *= k; tail *= k; s.tipSlipT = dt; } }
       s.contactN = Nn; s.noseN = nose; s.tailN = tail;
       surfaceAt(s, p, s.x, s.y);
       s.riseRate = s.sType === 2 || (s.fi >= 0 && s.features[s.fi].type === 3) ? s.sGx * s.vx + s.sGy * s.vy : 0;
@@ -1604,7 +1604,7 @@
       // already nearly there. Getting round, or not, is in the player's hand. A throw let go of at once is not gone for.
       // A late push, just after leaving, still counts as the throw.
       if (p.stickFlip && !s.flipKind && !s.raleyOn && s.last.from !== 2 && s.airTime < p.flipLate && !s.flipSpent && s.leanArm && Math.abs(input.lean || 0) > p.stickFlipAt && !input.flip) {
-        const fl = input.lean > 0 ? -1 : 1; s.flipSpent = true; throwFlip(s, p, input, fl, input.steer || 0); throwSpinStart(s, input.steer || 0, p); s.flipByStick = true; s.flipDir = fl; s.flip = 0; s.flipV = p.flipStickMax * p.flipStickKick * Math.min(1, Math.abs(input.lean)); s.flipL = null;
+        const fl = input.lean > 0 ? -1 : 1; s.flipSpent = true; throwFlip(s, p, input, fl, input.steer || 0, Math.abs(input.lean || 0)); throwSpinStart(s, input.steer || 0, p); s.flipByStick = true; s.flipDir = fl; s.flip = 0; s.flipV = p.flipStickMax * p.flipStickKick * Math.min(1, Math.abs(input.lean)); s.flipL = null;
       }
       // Trial (Curtis: "Feeling the rotations around the riders centre of gravity is key"): a flip is one amount of
       // turn he carries (s.flipL) about his centre of mass, not a speed the stick sets. The stick adds to it or takes
@@ -1740,6 +1740,15 @@
     { const lnS = input.lean || 0, popping = !input.crouch && !s.airborne && s.popT < 0.6;
       if (popping && s.leanArm && Math.abs(lnS) > p.stickFlipAt) { s.throwSx = input.steer || 0; s.throwMag = Math.max(s.throwAmt > 0 ? s.throwMag || 0 : 0, Math.min(1, Math.hypot(lnS, input.steer || 0))); if (Math.abs(lnS) >= (s.throwAmt || 0)) { s.throwAmt = Math.abs(lnS); s.throwDir = lnS > 0 ? -1 : 1; } }   // where the stick ends up is where he threw: a roll round the bottom counts by its end
       else if (!popping && !s.airborne) s.throwAmt = 0; }
+    // Squaring up for the tantrum (Curtis: "the rider pose needs to square up with the wake on the pop to initiate the
+    // backflip"). With the stick thrown back in the tantrum's part of the stick during the pop, he comes off his edge
+    // and turns his back to the way he is going, heel edge leading, so that edge is what meets the lip. s.sqOff is how
+    // far the board and body are turned for that; it comes back to straight as the flip comes round.
+    { const lnS = input.lean || 0, popping = !input.crouch && !s.airborne && s.popT < 0.6, armed = p.tantrumSquare && popping && s.throwAmt > 0 && s.throwDir < 0 && tantrumZone(s, p, s.throwSx, s.throwAmt);
+      if (armed && !(s.sqUp > 0)) s.sqWay = (p.stance < 0 ? -1 : 1) * (Math.cos(s.spin) < 0 ? -1 : 1);
+      const hold = s.airborne && s.flipKind === 'tantrum' && Math.abs(s.flip || 0) < Math.PI;
+      s.sqUp = approach(s.sqUp || 0, armed || hold ? 1 : 0, (armed ? 5 : hold ? 0 : 2.2) * dt);
+      s.sqOff = (s.sqUp || 0) * p.tantrumSquare * DEG * (s.sqWay || 0); }
     // A lean held on the rope becomes a throw again when his weight goes across: the stick rolled from the side he is
     // cutting on, round the bottom or the top, to the other side (Curtis: a heelside backroll goofy is the stick
     // rolled from 3 or 4 round to 7 or 8 o'clock, "that would match the weight transition for that trick").
@@ -1799,12 +1808,18 @@
         // push back is a roll, however hard the line is pulling.
         const ln = input.lean || 0, heldNow = Math.abs(ln) > p.stickFlipAt, leaning = !s.leanArm;
         const dirT = heldNow ? (leaning ? 0 : ln > 0 ? -1 : 1) : (s.throwAmt > 0 ? s.throwDir : 0), amtT = heldNow ? Math.min(1, Math.hypot(ln, input.steer || 0)) : s.throwMag || s.throwAmt || 0;   // how hard: how far the stick went, whichever way
-        const stickFl = p.stickFlip ? dirT : 0; s.throwAmt = 0;
+        const stickFl = p.stickFlip ? dirT : 0, lnAmt = s.throwAmt || 0; s.throwAmt = 0;
         const fl = live || down || s.onFeature === 2 || s.landClock < 0.3 || s.flipSpent ? 0 : Math.sign(input.flip || stickFl);   // one throw per flick: a throw still held after the landing does not go again
         if (fl) s.flipSpent = true;
         if (fl) {
-          { const sxT = input.flip || heldNow ? input.steer || 0 : s.throwSx || 0; throwFlip(s, p, input, fl, sxT); throwSpinStart(s, sxT, p); } s.flipByStick = !input.flip; s.flipDir = fl;
+          { const sxT = input.flip || heldNow ? input.steer || 0 : s.throwSx || 0; throwFlip(s, p, input, fl, sxT, input.flip ? 0 : heldNow ? Math.abs(ln) : lnAmt); throwSpinStart(s, sxT, p); } s.flipByStick = !input.flip; s.flipDir = fl;
           s.flipV = s.flipByStick ? p.flipStickMax * p.flipStickKick * Math.min(1, amtT) : p.flipRate; s.flipL = null;
+          // The tantrum is not thrown, it is tripped (Curtis: "It's the edge catching on the lip that kicks the rider
+          // into the flip"). Squared up, his heel edge meets the water and the lip side on; how fast it is carried into
+          // them, over the height of his weight above the board, is the turn it kicks into him. Riding straight at
+          // nothing there is little to trip on and the flip starts slow.
+          if (p.tantrumTrip && s.flipKind === 'tantrum' && s.flipByStick) { const st = p.stance < 0 ? -1 : 1, ha = s.yaw + s.spin + (s.sqOff || 0), heelIn = (s.vx * Math.sin(ha) - s.vy * Math.cos(ha)) * st;
+            s.tripV = Math.max(0, heelIn) + Math.max(0, s.vz) * 0.8; s.flipV *= 0.4 + 0.6 * Math.min(1, (s.tripV / 0.9) / (p.flipStickMax * p.flipStickKick)); }
         } else if (!live && !down && s.onFeature !== 2 && s.popT < 0.5 && (input.lean || 0) > 0.5 && (leaning || !p.stickFlip) && Math.max(s.takeoffTension, s.tension) > p.raleyLoad) s.raleyOn = true;
       }
       s.peakHeight = Math.max(s.peakHeight, s.zb - wl);
@@ -1926,8 +1941,22 @@
     else if (Math.abs(sx) > 0.25) { s.stickArm = false; s.stickDir = Math.sign(sx); s.vSteerT = 0; }   // the sideways part of any other throw is where he threw himself, not a spin
     s.throwOut = true;
   }
-  function throwFlip(s, p, input, fl, sx) {
-    const ha = s.yaw + s.spin, hx = Math.cos(ha), hy = Math.sin(ha), st = p.stance < 0 ? -1 : 1, tx = -hy * st, ty = hx * st;   // heading, and the way the toes point
+  // Is a back throw the tantrum? Curtis, 2026-12-29: "Tantrums need a larger stick area at the bottom". It was 10 deg
+  // of thumb either side of 6 o'clock. Now it is the bottom of the stick out to about 50 deg on the side he is cutting
+  // on, 40 deg with no edge, and 25 deg on the far side: rolled on across to 7 or 8 o'clock is still the backroll (his weight going over).
+  function tantrumZone(s, p, sx, mag) {
+    const st = p.stance < 0 ? -1 : 1, cs = Math.cos(s.spin) < 0 ? -1 : 1, tw = (sx || 0) * st * cs, k = Math.atan2(tw, Math.max(0.3, mag || 1)) / DEG;   // degrees round from straight back, as the engine reads the stick (it rounds the corners: 25 deg of thumb reads 38, 45 reads 55)
+    const ec = s.edgeCut || 0, e = Math.abs(ec) > 0.1 && ec * (s.edgeMem || 0) < 0 ? ec : s.edgeMem || 0, side = e > 0.05 ? 1 : e < -0.05 ? -1 : 0;
+    // Curtis, same day: "A toeside edge of wake jump backflip isn't a tantrum, it's a toeside back roll". Off his toes a
+    // throw back is always the toeside backroll, wherever the stick ends at the bottom: no tantrum and no squaring up.
+    if (p.tantrumHeelOnly && side > 0) return false;
+    if (!p.tantrumWide) return Math.abs(tw) <= 0.3;
+    if (!side) return Math.abs(k) <= p.tantrumOff;
+    return k * side >= 0 ? Math.abs(k) <= p.tantrumNear : Math.abs(k) <= p.tantrumFar;
+  }
+  function throwFlip(s, p, input, fl, sx, mag) {
+    const tant = fl < 0 && tantrumZone(s, p, sx, mag);
+    const ha = s.yaw + s.spin + (tant ? s.sqOff || 0 : 0), hx = Math.cos(ha), hy = Math.sin(ha), st = p.stance < 0 ? -1 : 1, tx = -hy * st, ty = hx * st;   // heading, and the way the toes point
     /* The trick is where he throws his body, from the edge he is on (Curtis's rules, 2026-12-27). He stands sideways
      * on the board, so over his toes or heels is a flip and over the nose or tail is a roll:
      *   back, straight, off the edge        tantrum: backwards over his heels
@@ -1939,7 +1968,7 @@
      * sx is the stick's sideways part when he threw. */
     const cs = Math.cos(s.spin) < 0 ? -1 : 1, tw = (sx || 0) * st * cs, ec = s.edgeCut || 0, e = Math.abs(ec) > 0.1 && ec * (s.edgeMem || 0) < 0 ? ec : s.edgeMem || 0, onToes = e > 0.05, onHeels = e < -0.05;
     s.scare = false; s.throwSpin = 0;   // e: the edge he cut in on wins over a flick across in the pop (Curtis: "A scarecrow is always toeside"). Rolls go over the end that is leading or trailing as he rides, so riding switch they turn the other way about the board (cs)
-    if (fl < 0 && Math.abs(tw) <= 0.3) { s.flipKind = 'tantrum'; s.flipAx = ty; s.flipAy = -tx; }
+    if (tant) { s.flipKind = 'tantrum'; s.flipAx = ty; s.flipAy = -tx; }
     // Back and round to one side is the roll over the tail, and the edge he came off says which one (Curtis: a
     // heelside backroll goofy is the stick rolled from 3 round the bottom to 7 or 8 o'clock). With no edge it is the
     // side he threw to.

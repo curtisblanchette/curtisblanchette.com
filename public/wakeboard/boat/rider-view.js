@@ -176,7 +176,7 @@
 
   function drawRider(car) {
     const s = state, p = params;
-    const ya = s.yaw + (s.spin || 0), hd = [Math.cos(ya), Math.sin(ya), 0], rt = [-hd[1], hd[0], 0];   // board heading plus any spin
+    const ya = s.yaw + (s.spin || 0) + (s.sqOff || 0), hd = [Math.cos(ya), Math.sin(ya), 0], rt = [-hd[1], hd[0], 0];   // board heading plus any spin
     // On a rail or box the rider stands square to the obstacle: no edge, so almost no lean.
     // A slow backside spin in the air is ridden crabbed (Curtis): hunched and compact over the board, knees up,
     // handle in tight, the board tweaked. The slower the spin the more of it; a fast one stays tall and snappy.
@@ -198,7 +198,7 @@
     const tkWant = s.fallen ? 0 : Math.max(s.tuck || 0, 0.85 * crab, 0.6 * (s.flipTuck || 0), 0.9 * (s.grabK || 0)) * (1 - openUp);
     rig.tk = s.fallen || rig.tk === undefined ? tkWant : rig.tk + (tkWant - rig.tk) * (1 - Math.exp(-dtL / 0.07));
     const tk = rig.tk;        // tucked in the air: the board comes up under the hips, knees to the chest
-    const L = (s.z - s.zb) * (1 - 0.42 * tk), lean = s.fallen ? 1.1 : s.edge * 0.85 * (1 - 0.85 * (s.onFeature === 2 ? s.grip || 0 : 0)), sl = Math.sin(lean), cl = Math.cos(lean);
+    const L = (s.z - s.zb) * (1 - 0.42 * tk), lean = s.fallen ? 1.1 : s.edge * 0.85 * (1 - 0.85 * (s.onFeature === 2 ? s.grip || 0 : 0)) * (1 - 0.6 * (s.sqUp || 0)), sl = Math.sin(lean), cl = Math.cos(lean);
     // The lean and the low edge follow the direction of travel, not the way the board points, so riding
     // switch after a 180 still leans and edges to the side you steer.
     const rt0 = [-Math.sin(s.yaw), Math.cos(s.yaw), 0], flip = Math.cos(s.spin || 0);

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wakeboard: boat</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.svg">
+<title>Boat wake and rope pull</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -37,14 +37,13 @@ input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
 dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0;font-variant-numeric:tabular-nums}
 dd{margin:0;text-align:end;font-weight:600}
 small{color:var(--soft);font-size:13px;display:block;margin-top:10px}
-.modes{display:flex;gap:18px}.modes a{color:#ffd23f;font-weight:600;padding:8px 0}
 </style>
 </head>
 <body>
 <header><div>
 <h1>Boat wake and rope pull</h1>
 <p>Edge out wide, cut back in at the wake, bend your knees and let go just before the lip to pop across to the other side.</p>
-<nav class="modes" aria-label="Game modes"><a href="../">All modes</a><a href="../cable/">Cable mode</a></nav></div></header>
+</div></header>
 <main>
 <section>
 <div id="stage">
@@ -74,11 +73,11 @@ small{color:var(--soft);font-size:13px;display:block;margin-top:10px}
 <small>Boat sizes, weights and the wake's height come from published figures. The feel sliders are guesses to tune by riding.</small>
 </aside>
 </main>
-<script src="../engine/physics.js?v=c7454cc0"></script>
-<script src="wake-core.js?v=52c5886d"></script>
-<script src="../engine/touch.js?v=b077db3d"></script>
-<script src="../engine/rider-view.js?v=a00c17eb"></script>
-<script src="../engine/water-fx.js?v=02dd76c0"></script>
-<script src="game.js?v=6a6ce406"></script>
+<script src="physics.js"></script>
+<script src="wake-core.js"></script>
+<script src="touch.js"></script>
+<script src="rider-view.js"></script>
+<script src="water-fx.js"></script>
+<script src="game.js"></script>
 </body>
 </html>

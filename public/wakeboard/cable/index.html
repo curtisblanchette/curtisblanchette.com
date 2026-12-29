@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wakeboard: cable</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.svg">
+<title>Cable riding grey-box</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#082029;--panel:#0e2f3b;--line:#1f4a58;--ink:#f4f8f7;--dim:#a9c4cc;--rope:#ffd23f;--hot:#ff5a36;--water:#2f7f95}
@@ -51,11 +51,10 @@ a{color:var(--rope)}
 @media(max-width:600px){h1{font-size:26px}table{font-size:13px}}
 .log{list-style:none;margin:10px 0 0;padding:0;color:var(--dim);font-size:15px}.log li{padding:3px 0}.log li.bail{color:#ff8a5c}.log b{color:var(--ink)}
 .touchhelp{margin:0;color:var(--dim);font-size:15px;flex:1 1 280px}
-.modes{display:flex;gap:18px}.modes a{color:#ffd23f;font-weight:600;padding:8px 0}
 </style>
 </head>
 <body>
-<header><h1>Cable riding grey-box</h1><p>Edge out to load the line, crouch, then let go to pop. The 2 tower run has spines, rails, pipes and a raised pool. Edge out wide before each tower and carve back around. Everything is in real units.</p><nav class="modes" aria-label="Game modes"><a href="../">All modes</a><a href="../boat/">Boat mode</a></nav></header>
+<header><h1>Cable riding grey-box</h1><p>Edge out to load the line, crouch, then let go to pop. The 2 tower run has spines, rails, pipes and a raised pool. Edge out wide before each tower and carve back around. Everything is in real units.</p></header>
 <div id="stage"><canvas id="view" aria-label="Rider towed behind an overhead cable across flat water"></canvas></div>
 <div class="bar">
   <p class="touchhelp tp-only">Left thumb steers: slide sideways to edge, a little for a light edge. While cutting, roll the thumb back (left then round to 8 o'clock) to pull back against the rope: the rider leans harder away from it and the line loads up. Roll it forward to ease off. Push up for a nose press and down for a tail press or manual, on the water or on a rail or box. The longer you hold, the further the rider pokes out. Right thumb: hold to crouch, let go to pop. The spin buttons spin without a pop. <b>The flick:</b> while holding the right thumb down, slide it and let go. The way it slides is the throw: sideways is a spin, down is a back flip, up is a front flip, a diagonal is both. Keep the left thumb on its edge through the take-off for a backroll; let go of the edge just before it for a tantrum. Up gives a front roll, or a front flip off a held heelside edge. Once in the air, put the right thumb back down to tuck and turn faster, and lift it to open up and slow down for the landing. <b>Raley:</b> no flick. Cut hard, roll the left thumb back against the rope and pop: the rider lays out. Roll the thumb forward again to bring the board back under before you land. <b>Spin in the air:</b> once you are off the water, push the left thumb sideways and hold it to pull a spin that way, and let go to stop it. The thumb has to come back to the middle first, so an edge still held from the cut does not spin you. Do it during a flip for a mobe. How far you push is how fast it spins, and the board turns for as long as you hold: let go and it stops on the nearest quarter turn. Let go at sideways to land a boardslide, and push again off the end of the rail to turn out of it.</p>
@@ -113,10 +112,10 @@ a{color:var(--rope)}
   <div class="scroll"><table><thead><tr><th>Value</th><th>Default</th><th>Basis</th><th>Why</th></tr></thead><tbody id="notes-table"></tbody></table></div>
   <p class="lede" style="margin-top:14px">I found no measured line loads for cable wakeboarding. For scale, waterski forum reports put slalom peaks at several hundred pounds, but those are recollections, not data.</p>
 </main>
-<script src="../engine/physics.js?v=c7454cc0"></script>
-<script src="../engine/touch.js?v=b077db3d"></script>
-<script src="../engine/rider-view.js?v=a00c17eb"></script>
-<script src="../engine/water-fx.js?v=02dd76c0"></script>
-<script src="game.js?v=324e9fad"></script>
+<script src="physics.js"></script>
+<script src="touch.js"></script>
+<script src="rider-view.js"></script>
+<script src="water-fx.js"></script>
+<script src="game.js"></script>
 </body>
 </html>
