@@ -82,8 +82,8 @@ export const WORK: WorkItem[] = [
     visibility: "public",
     coverImage: "/images/wakeboard/boat.png",
     links: [
-      { label: "Play boat mode", href: "/wakeboard/boat/" },
-      { label: "Play cable mode", href: "/wakeboard/cable/" },
+      { label: "Play boat mode", href: "/wakeboard/#boat" },
+      { label: "Play cable mode", href: "/wakeboard/#cable" },
     ],
   },
   {
