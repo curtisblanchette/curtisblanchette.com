@@ -331,7 +331,7 @@
       const t = e / f.ramp, top = f.H - 0.05 + p.rampSink; return Math.max(0, top * t * t * (3 - 2 * t) - p.rampSink);
     }
     const rl = f.noRamp ? 0 : f.rampL ? f.rampL : p.railRamp ? Math.min(f.H * 8.5, f.L * 0.45) : 0, t = rl ? Math.min(1, al / rl) : 1;   // ramp at the entry end only, unless it is an arch
-    if (f.down && al > f.L - f.down) { const u = Math.max(0, (f.L - al) / f.down); return 0.12 + (f.H - 0.12) * u * u * (3 - 2 * u); }   // battleship, arch, rainbow: down a ramp at the far end
+    if (f.down && al > f.L - f.down) { const u = Math.max(0, (f.L - al) / f.down), e0 = f.downTo || 0.12; return e0 + (f.H - e0) * (f.downLin ? u : u * u * (3 - 2 * u)); }   // battleship, arch, rainbow: down a ramp at the far end
     return Math.max(0, f.H * t * t * (3 - 2 * t) - (rl ? sink : 0));
   }
   // The deck between a double pipe's two pipes: under their crowns, meeting them at the water.
