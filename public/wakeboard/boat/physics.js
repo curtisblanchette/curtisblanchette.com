@@ -62,10 +62,12 @@
     finDamp: 80,          // N s/m [G] cutting in: a flat finned board's resistance to sliding sideways
     edgeDrag: 0.3,        //       [G] cutting in: spray drag as a share of the lean push
     crouchSpeed: 0.8,       // m/s   [G] how fast the knees bend into a crouch; 0 is at once (cable), the boat uses a slow bend
+    rollAbsorb: 1.0, pumpLook: 0.9, pumpMin: 0.42,   // [G] whole-body pump through rollers behind a boat: on or off (0 off), how far ahead he reads the water (s), and how short hip to board may fold (m)
     waveAbsorb: 0.2,        // s     [G] how much the knees give per m/s of water rising under the board (a wake), unless loading or popping
     stickSpin: 1,         // -     [G] 1: the left stick, pushed fresh in the air, pulls a spin. 0 turns it off
     railLockV: 3, railLockAt: 35,   // rad/s and deg [G] on a rail, a board turning slower than this and within this of sideways locks in at 90
     stickSpinSnap: 110,   // rad/s2 [G] how quickly the turn picks up to the speed the stick asks for
+    landStopSpin: true,   // [G] a stick spin already let go of in the air keeps stopping when it touches down on a rail, instead of counting as a spin carried on
     stickStop: 22, stickSquare: 45,   // 1/s and deg [G] how fast the turn stops when the stick is let go, and how close to a quarter turn the board must be to ease onto it
     stickSlow: 0.62, stickLockOut: 0.3,   // - and s [G] a push under this share of full speed is a slow spin, which locks on a quarter turn when let go; how long before a water landing a board locked sideways is brought round to straight
     stickSpinFresh: 0.3,  // s     [G] how long a push held on the water still counts as a fresh push, not an edge
@@ -115,7 +117,7 @@
     railStickArm: 0.15, railSettleTime: 0.6, railSettleK: 70, railSettleC: 15,   // - , s, 1/s2, 1/s  [G] the stick has to come back inside this before it balances or presses on a rail; how a spin let go of on a rail settles onto its quarter
     readPress: 0.45,       // -    [G] how far over an end he has to have leaned for the landing for it to be a press he holds
     readAhead: 0.4, readFree: 0.12, readLean: 1.8,   // s, -, -  [G] how long before touching down he starts to move his weight; how far off the middle of the board the rail has to be going to sit before he leans at all, and how hard he leans for it
-    ropeAxis: true, crouchSink: true, grabs: true, grabFresh: true, grabHold: 0.2, grabKnees: 0.42, flipSquareTo: true, rollOnRope: true, lookTurn: true, lookShare: 0.4, backrollOffMin: 0.2, backrollOffMax: 0.45, wrapUnwind: true, unwindSpin: 7, flipLegs: true, flipSelf: true, flipSelfRate: 16, flipKnees: 0.6, flipLegOpen: 0.24,       //       [G] flips and rolls turn about the tow line, round the handle. false: about the board's own axes, as before
+    ropeAxis: true, crouchSink: true, grabs: true, grabFresh: true, grabHold: 0.2, grabKnees: 0.42, grabPull: true, grabLegs: 0.72, grabLegsSide: 0.64, grabTiltDeg: 38, grabPoke: 0.22, grabIndyLegs: 0.88, grabIndyDeg: 55, flipSquareTo: true, rollOnRope: true, lookTurn: true, lookShare: 0.4, backrollOffMin: 0.2, backrollOffMax: 0.45, wrapUnwind: true, unwindSpin: 7, flipLegs: true, flipSelf: true, flipSelfRate: 16, flipKnees: 0.6, flipLegOpen: 0.24,       //       [G] flips and rolls turn about the tow line, round the handle. false: about the board's own axes, as before
     cgRot: true, flipTorque: 20, flipGripFloor: 0.3, flipThrowTime: 0.18, flipTuckI: 0.22, flipTuckTime: 0.2, flipSpinStop: 9, flipLegI: 0.45, flipLaidI: 0.6,   // trial: flips as carried turn about the centre of mass. rad/s2 the stick adds off a tight line; share of it left on a slack line; s after leaving when the throw is still off the water; how much tucking, reaching legs and a laid out body change how spread out he is
     flipStickMax: 8.5, flipStickKick: 0.7, flipOpen: 1.2, flipSquare: 35, flipLate: 0.3,   // rad/s, -, rad/s, deg, s  [G] a stick flip: fastest turn at full stick, share of it he has at the throw, how slowly it drifts opened up, how near his feet an open body squares up, how long after leaving a push still throws
     stickFlip: true, stickFlipAt: 0.42, stickFlipTilt: 0.4,   // -, -, rad  [G] left stick up and down throws flips at take-off; how far it has to be pushed; how far full sideways tips the flip's axis
@@ -175,8 +177,10 @@
     ollieSnap: 260,       // deg/s [G] how fast the tail goes down
     ollieLevel: 0.2,      // s     [G] time in the air before the front foot levels the board
     popForce: 800,        // N     [G] leg push above body weight
-    popSwing0: 1.9, popSwing1: 2.2, popHoldSlow: 0.15, popHoldMid: 0.9,   // m/s, m/s, s, s  [G] boat: sideways speeds between which a drift becomes a swing, the longest a pop is held for the lip on a drift, and on a slow swing (popBuffer from popSwing1 + 0.25)
-    popLead: 0.14, popBuffer: 1.2,   // s [G] boat: fire a pop this long before the top of a wake; and how early a release is still held for it (0 lead = off)
+    popSwing0: 1.9, popSwing1: 2.2, popHoldSlow: 0.15, popHoldMid: 0.3,   // m/s, m/s, s, s  [G] boat: sideways speeds between which a drift becomes a swing, the longest a pop is held for the lip on a drift, and on a slow swing (popBuffer from popSwing1 + 0.25)
+    // Curtis, 2026-12-29: "The re entry Ollie's get stuck by the wake pop helper still", "The game needs to feel playfull". The helper
+    // used to sit on a pop for up to 1.2 s waiting for the lip. Now it only tidies a release that was a touch early (0.3 s).
+    popLead: 0.14, popBuffer: 0.3,   // s [G] boat: fire a pop this long before the top of a wake; and how early a release is still held for it (0 lead = off)
     finHold: 0,           // 0..1  [G] how much fins hold a buttered board: slower to break loose, quicker back to straight
     gripLimit: 3000,      // N     [G] line tension that rips the handle away
     airDragArea: 0.6,     // m2    [G] drag coefficient times frontal area
@@ -235,6 +239,8 @@
 
   // surface (optional): a function (s, x, y) that writes the water under that point into s: its height s.wl, its
   // slope s.wGx, s.wGy and how fast the shape itself travels along x, s.wVx. Without one the lake is flat at 0.
+  // A surface whose waves do not all travel together (a boat crossing its own old wake) also writes s.wZt, how fast
+  // the height at that spot is changing, and s.wVy; it is then asked with a fourth argument, seconds ahead of now.
   function createState(p, surface) {
     const s = {
       surface: surface || null, wl: 0, wGx: 0, wGy: 0, wVx: 0, wRise: 0,
@@ -412,7 +418,7 @@
     const pool = (x, y, a, side) => {
       const P = { type: 3, x, y, a, L: POOL.ramp * 2 + POOL.water, W: POOL.W, H: POOL.H, ramp: POOL.ramp, kind: 'pool' };
       const al = P.L - POOL.ramp - HUBBA.flat, ac = side * (POOL.W / 2 + HUBBA.W / 2), c = Math.cos(a), sn = Math.sin(a);
-      f.push({ type: 2, x: x + al * c - ac * sn, y: y + al * sn + ac * c, a, L: HUBBA.flat + HUBBA.down, W: HUBBA.W, H: POOL.H + HUBBA.above, kind: 'hubba', down: HUBBA.down, noRamp: 1, noLine: 1 });
+      f.push({ type: 2, x: x + al * c - ac * sn, y: y + al * sn + ac * c, a, L: HUBBA.flat + HUBBA.down, W: HUBBA.W, H: POOL.H + HUBBA.above, kind: 'hubba', down: HUBBA.down, downTo: HUBBA.end, downLin: 1, noRamp: 1, noLine: 1 });
       f.push(P);
     };
     // A double pipe (Curtis's reference photo, 2026-12-28: "Ditch the rainbow for it"): two thin pipes side by side on a
@@ -438,6 +444,7 @@
       const len = s.endB - s.endA, o = p.featureOut, A = s.endA;
       // The kicker comes first with a long gap after it, because the next feature is 18 m across on the other side.
       kicker(A + len * 0.28, o, 0);
+      const extAt = [A + len * 0.28, o + p.kickerWidth / 2 + SPINE_EXT.W / 2];   // the first spine's extension, added last so the others keep their places
       rail('battleship', A + len * 0.42, -o, 0);
       // The long rail is off this run: with the spines moved in there is no stretch left for it that keeps the water each side of a tower clear for a cut. rail('long', x, -o, 0) puts it back.
       kicker(A + len * (1 - 0.28), -o, Math.PI);
@@ -446,10 +453,13 @@
       rail('skinny', A + len * 0.58, o, Math.PI);
       // The raised pool is just past the first kicker on the other side, in line with the battleship: take one or the other.
       // It is last in the list so the others keep their places.
-      pool(A + len * 0.175, -o, 0, 1);
+      pool(A + len * 0.175, -o - POOL.out, 0, 1);
       // Pipes: a straight one out on the left late on the way out, and a rainbow on the way back. The arch rails that
       // curved round each turn are gone (Curtis: "Remove the arc curved rails"); arch() and curved features still work.
       rail('pipe', A + len * 0.772, -o, 0);   // in line with the way back's spine: it has a ramp at each end, so a rider heading back early along that line rides it, where a rail's square end would stop him
+      // Curtis, 2026-12-29: "give a spine an extension, another 4ft wider and 2ft taller added onto the wide side of the
+      // spine". A second, taller spine joined to the first one's side away from the cable, the same length, ridges in line.
+      f.push({ type: 1, x: extAt[0], y: extAt[1], a: 0, L: p.kickerLength * 2, W: SPINE_EXT.W, H: p.kickerHeight + SPINE_EXT.up, kind: 'spine', spine: 1, ext: 1 });
       dbl(A + len * 0.40, -o, Math.PI);       // where the rainbow pipe was (Curtis: "Ditch the rainbow for it"); rail('rainbow', ...) still works
     }
   }
@@ -459,8 +469,9 @@
   const ROUND_TOP = 0.35;  // share of a pipe's width that the board can balance across: the crown
   const DOWN_END = 0.12;   // m, height of the end of a down ramp above the water
   // Raised pool and its hubba ledge, in metres.
-  const POOL = { ramp: 5, water: 12, W: 5, H: 0.6, lip: 0.05 };   // the plastic of each ramp stops 5 cm under the pool's water
-  const HUBBA = { flat: 6, down: 9, W: 0.8, above: 0.15 };        // level beside the pool, 15 cm above its water, then down
+  const POOL = { ramp: 5, water: 16, W: 7, H: 0.6, lip: 0.05, out: 1 };   // bigger (Curtis, 2026-12-29: "the raised pool can be bigger"; now 16 m of water and 7 m wide; it was 12 and 5); out: its middle sits this much further from the cable than the other features, so the cable-side wall stays where it was  //   // the plastic of each ramp stops 5 cm under the pool's water
+  const HUBBA = { flat: 9, down: 11, W: 0.8, above: 0.45, end: 0.4 };   // end: the down section is one straight slope and stops this far above the lake (Curtis: "a straight flat down not all the way into the water")  //       // level beside the pool, 45 cm above its water (1.05 m above the lake), then down: 20 m in all (Curtis, 2026-12-29: "Make the pool hubba ledge taller and longer"; it was 6 + 9 m and 15 cm)
+  const SPINE_EXT = { W: 1.22, up: 0.61 };                        // m: the extension on a spine's wide side, 4 ft wide and 2 ft taller (Curtis)
   // Water level at (x, y): the lake is 0, a pool's water is higher.
   function waterAt(s, x, y) {
     for (let i = 0; i < s.features.length; i++) {
@@ -504,7 +515,7 @@
         if (al < rl) { const t = al / rl; H *= t * t * (3 - 2 * t); sl = 6 * f.H / rl * t * (1 - t); }
         if (rl && al < 1.2) { H -= p.rampSink * (1 - al / 1.2); sl += p.rampSink / 1.2; }
         // A battleship comes back down a ramp at the far end, to just above the water.
-        if (f.down && al > f.L - f.down) { const t = (f.L - al) / f.down, drop = f.H - DOWN_END; H = DOWN_END + drop * t * t * (3 - 2 * t); sl = -6 * drop / f.down * t * (1 - t); }
+        if (f.down && al > f.L - f.down) { const t = (f.L - al) / f.down, e0 = f.downTo || DOWN_END, drop = f.H - e0; if (f.downLin) { H = e0 + drop * t; sl = -drop / f.down; } else { H = e0 + drop * t * t * (3 - 2 * t); sl = -6 * drop / f.down * t * (1 - t); } }
         // A pipe's top falls away to each side of its crown. Only the height is used: what tips the rider off is the
         // narrow crown he has to balance on, in the rail balance, not a second push from the slope here.
         if (f.round) { const r = f.W / 2; H -= r - Math.sqrt(Math.max(0, r * r - ac * ac)); }
@@ -662,7 +673,7 @@
   }
   function ragStep(s, p) {
     const R = s.rag, P = R.p, V = R.v, O = R.o, M = R.m, h = RAG_H;
-    RAG_PROBE.features = s.features; RAG_PROBE.cx = s.cx; RAG_PROBE.vcx = s.vcx;
+    RAG_PROBE.features = s.features; RAG_PROBE.cx = s.cx; RAG_PROBE.cy = s.cy; RAG_PROBE.vcx = s.vcx;
     R.t += h;
     const e = Math.min(1, R.t / 0.3), ease = e * e * (3 - 2 * e);
     // The board's deck normal, for the water on it.
@@ -788,8 +799,9 @@
   const PROBE = { wl: 0, wGx: 0, wGy: 0, wVx: 0 };
   function crestTime(s, within) {
     PROBE.cx = s.cx; PROBE.vcx = s.vcx;                      // the surface is asked through a stand-in that sits where the tow point is
-    s.surface(PROBE, s.x, s.y); const h0 = PROBE.wl, rvx = s.vx - (PROBE.wVx || 0); let best = h0, bt = 0;
-    for (let t = 0.03; t <= within + 0.15; t += 0.03) { s.surface(PROBE, s.x + rvx * t, s.y + s.vy * t); if (PROBE.wl > best + 0.003) { best = PROBE.wl; bt = t; } else if (t - bt > 0.1) break; }
+    PROBE.cy = s.cy; PROBE.wZt = undefined;
+    s.surface(PROBE, s.x, s.y, 0); const own = PROBE.wZt !== undefined, h0 = PROBE.wl, rvx = own ? s.vx : s.vx - (PROBE.wVx || 0); let best = h0, bt = 0;   // own: the surface moves its waves itself when asked ahead
+    for (let t = 0.03; t <= within + 0.15; t += 0.03) { s.surface(PROBE, s.x + rvx * t, s.y + s.vy * t, t); if (PROBE.wl > best + 0.003) { best = PROBE.wl; bt = t; } else if (t - bt > 0.1) break; }
     return best - h0 > 0.12 && bt <= within ? bt : null;
   }
   function step(s, input, p, dt) {
@@ -827,7 +839,7 @@
     // for a tenth of a second without him having jumped; a stick push begun then is still a push on the rail (a press),
     // not an air spin. A pop, a hop of any height, or leaving the rail's end is the air as before.
     s.railFloat = s.airborne && s.onFeature === 2 && s.sType === 2 && !(s.popTime >= 0) && s.time - (s.popAt === undefined ? -9 : s.popAt) > 0.8 && s.zb - s.sH < 0.12 && s.airTime < 0.3;
-    if (Math.abs(input.steer || 0) < p.railStickArm) { if (s.stickRailOk === false && s.onFeature === 2 && Math.abs(s.spinV || 0) > 0.5) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * 0.12) / (Math.PI / 2)); } s.stickRailOk = true; }
+    if (Math.abs(input.steer || 0) < p.railStickArm) { if (s.stickRailOk === false && s.onFeature === 2 && Math.abs(s.spinV || 0) > 0.5) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * (p.landStopSpin ? Math.min(0.12, 1 / p.stickStop + Math.max(0, s.time - (s.airAt === undefined ? -9 : s.airAt) - 0.05) * 0.3) : 0.12)) / (Math.PI / 2)); } s.stickRailOk = true; }
     else if (s.onFeature !== 2 || (s.airborne && !s.railFloat)) s.stickRailOk = false;
     const steerR = s.stickRailOk === false ? 0 : steer;
     // The stick is not only left and right. While cutting, rolling it back (left then round to 8 o'clock) is the
@@ -1016,8 +1028,10 @@
     // the other way, so the rider has to carve around the end to keep the line tight.
     const cc = 2 * p.carrierDamping * Math.sqrt(p.cableGive * p.carrierMass);
     if (p.boat) {
-      // Boat: far heavier than the rider, on speed control. The tow point does not give.
-      s.vcx = V0; s.vcy = 0; s.vcz = 0; s.cx += V0 * dt; s.cy = 0; s.cz = 0;
+      // Boat: far heavier than the rider, on speed control. The tow point does not give. It runs straight along x
+      // unless its driver turns it: s.towYaw is the boat's heading, set by the caller (0 is along x, positive to the right).
+      const by = s.towYaw || 0;
+      s.vcx = V0 * Math.cos(by); s.vcy = by ? V0 * Math.sin(by) : 0; s.vcz = 0; s.cx += s.vcx * dt; s.cy += s.vcy * dt; s.cz = 0;
     } else if (p.circle && s.cu > 0) {
       // Full circle: the carrier holds its speed round the loop and swings through each corner in a fraction
       // of a second. The cable still gives sideways, measured across the direction it is running.
@@ -1060,7 +1074,7 @@
     // The lake is 0; over a raised pool the water is higher; behind a boat it is the wake, a sloped surface that
     // travels with the boat, so it also rises or falls under a board that moves across it.
     let wl = 0, gx = 0, gy = 0, rise = 0;
-    if (s.surface) { s.surface(s, s.x, s.y); wl = s.wl; gx = s.wGx; gy = s.wGy; rise = gx * (s.vx - s.wVx) + gy * s.vy; }
+    if (s.surface) { s.surface(s, s.x, s.y); wl = s.wl; gx = s.wGx; gy = s.wGy; rise = s.wZt !== undefined ? gx * s.vx + gy * s.vy + s.wZt : gx * (s.vx - s.wVx) + gy * s.vy; }
     else if (s.features.length) wl = waterAt(s, s.x, s.y);
     s.wRise = rise;
     const vbr = s.vbz - rise, gl = Math.sqrt(1 + gx * gx + gy * gy);   // board's vertical speed relative to the water under it
@@ -1127,7 +1141,7 @@
       wx = lx + p.finDamp * vt * flatness * rhy - D * s.vx / spd - N * gx / gl;
       wy = ly - p.finDamp * vt * flatness * rhx - D * s.vy / spd - N * gy / gl;
       wz = N / gl;
-      if (down) { wx -= 220 * (s.vx - s.wVx); wy -= 220 * s.vy; wz -= 500 * vbr; }
+      if (down) { wx -= 220 * (s.vx - s.wVx); wy -= 220 * (s.vy - (s.wVy || 0)); wz -= 500 * vbr; }
       s.waterLoad = N; s.wetLength = wet; s.attack = tau / DEG; s.sideLoad = S;
       s.drag = -(wx * s.vx + wy * s.vy) / Math.max(0.1, planar);
       ax = wx; ay = wy; az = wz; aN = N; aDrag = s.drag; wx = 0; wy = 0; wz = 0;
@@ -1423,7 +1437,19 @@
     }
     s.flipTuck = approach(s.flipTuck || 0, flipIn, (flipIn > (s.flipTuck || 0) ? 6 : 5) * dt);
     if (s.airborne && s.flipTuck > 0 && !(s.raley > 0.3)) legTarget = Math.min(legTarget + (LEG.tuck - legTarget) * Math.min(1, s.flipTuck * 2), LEG.tuck) - (LEG.tuck - p.flipKnees) * s.flipTuck - 0.07 * (s.tuck || 0) * s.flipTuck;
-    if (s.airborne && s.grabK > 0) legTarget = Math.min(legTarget, LEG.tuck - (LEG.tuck - p.grabKnees) * s.grabK);   // he brings the board up to his hand
+    // Curtis, 2026-12-30: "Grabs aren't executed by crouching. Legs pull the tail or nose up to get the reach and poking
+    // for style". He does not squat down to the board. The leg under the grabbing hand bends and brings that end of the
+    // board up to the hand (s.grabTilt), the other leg pushes its end away (the poke), and the hips stay about where
+    // they were. A grab on the side of the board needs the knees a little more than one on the nose or tail.
+    if (s.airborne && s.grabK > 0 && p.grabPull) { const ends = Math.abs(s.grabAlong || 0); legTarget = Math.min(legTarget, LEG.tuck - (LEG.tuck - (p.grabLegsSide + (p.grabLegs - p.grabLegsSide) * ends)) * s.grabK); }
+    else if (s.airborne && s.grabK > 0) legTarget = Math.min(legTarget, LEG.tuck - (LEG.tuck - p.grabKnees) * s.grabK);   // he brings the board up to his hand
+    // Curtis, 2026-12-29: "Indy's aren't nose or tail boned but a good one both legs are straight out in front of him".
+    // In an indy neither end is pulled up: both legs go out straight and the board swings up in front of him (s.grabPike).
+    s.grabPike = approach(s.grabPike || 0, p.grabPull && s.airborne && s.grab === 'Indy' && s.grabK > 0 ? 1 : 0, 6 * dt);
+    if (s.airborne && s.grabPike > 0 && s.grabK > 0) legTarget = legTarget + (Math.max(legTarget, p.grabIndyLegs) - legTarget) * s.grabPike;
+    s.grabOut = s.grabPike * p.grabIndyDeg * DEG * Math.min(1, (s.grabK || 0) * 1.5);   // how far the legs and board are swung out in front
+    s.grabTilt = p.grabPull && s.airborne ? (s.grabArm || 0) * p.grabTiltDeg * DEG * (s.grabK || 0) * (1 - (s.grabPike || 0)) : 0;
+    s.grabShift = p.grabPull && s.airborne ? -(s.grabArm || 0) * p.grabPoke * (s.grabK || 0) * (1 - (s.grabPike || 0)) : 0;   // Curtis: "Poke them even more so that straighter leg is poked straighter": the board is pushed out along itself under the poking leg, so that leg is straight and the hips sit over the grabbed end
     // Jumping at a rail the rider sucks the knees up to get the board onto it, instead of reaching the legs down
     // for a landing and catching the side of the rail with the board.
     let railNear = false;
@@ -1452,6 +1478,47 @@
       s.legRest = legTarget < lr && s.popTime < 0 ? Math.max(legTarget, lr - p.crouchSpeed * dt) : legTarget;
       legTarget = s.legRest;
     } else s.legRest = legTarget;
+    // Rollers (Curtis: "When cutting through rollers the rider should absorb them with his legs until the pop. This
+    // allows him to skip the first second and boost the third"). Only on moving water handed in by the caller (behind a boat).
+    if (s.surface && p.rollAbsorb > 0) {
+      // The whole body pumps, not only the knees (Curtis: "Riders can use more than just leg spring, the entire body can
+      // pump which loads a bigger pop"). He reads the water ahead on his course: two or more turns of it within
+      // pumpLook seconds are rollers (a wake alone is one rise, so it is not pumped). Through rollers he settles into
+      // the middle of his reach, folds to pumpMin as each comes up and reaches to full length down its back, so the
+      // hips run level through the middle of the waves and the board stays wet. Nothing is added to the pop: the pop
+      // pushes from wherever the body is, so let go on a roller's face it starts from a body folded by the pump and
+      // has a longer push.
+      const live = !down && s.popTime < 0 && s.popT > 0.6 && !(s.airborne && s.dryTime > 0.25);
+      s.pumpClock = (s.pumpClock || 0) + dt;
+      if (live && s.pumpClock >= 1 / 30) {
+        s.pumpClock = 0; PROBE.cx = s.cx; PROBE.vcx = s.vcx; PROBE.cy = s.cy; PROBE.wZt = undefined;
+        s.surface(PROBE, s.x, s.y, 0); const own = PROBE.wZt !== undefined, rvx = own ? s.vx : s.vx - (PROBE.wVx || 0);
+        let hi = PROBE.wl, lo = hi, ext = hi, dir = 0, turns = 0;
+        for (let t = 0.075; t <= p.pumpLook + 0.01; t += 0.075) {
+          s.surface(PROBE, s.x + rvx * t, s.y + s.vy * t, t); const h = PROBE.wl;
+          if (t <= 0.61) { if (h > hi) hi = h; if (h < lo) lo = h; }
+          if (dir >= 0 && h < ext - 0.1) { if (dir > 0) turns++; dir = -1; ext = h; } else if (dir <= 0 && h > ext + 0.1) { if (dir < 0) turns++; dir = 1; ext = h; }
+          else if ((dir >= 0 && h > ext) || (dir < 0 && h < ext)) ext = h;
+        }
+        if (turns >= 2) s.pumpHold = 0.6;
+        s.pumpMidT = (hi + lo) / 2; s.pumpAmp = Math.min(0.27, (hi - lo) / 2);
+      }
+      s.pumpHold = live ? Math.max(0, (s.pumpHold || 0) - dt) : 0;
+      const on = s.pumpHold > 0;
+      s.pump = on ? approach(s.pump || 0, 1, 5 * dt) : live ? approach(s.pump || 0, 0, 2.5 * dt) : 0;
+      if (!(s.pump > 0) || s.pumpMid === undefined) s.pumpMid = wl; else s.pumpMid = approach(s.pumpMid, s.pumpMid + ((on ? s.pumpMidT : wl) - s.pumpMid) * Math.min(1, dt / 0.15), 0.9 * dt);   // the hips drift to the new level; they do not stand up for a tall wave still ahead
+      let term = 0;
+      if (s.pump > 0) {
+        const A = s.pumpAmp || 0, stance = Math.min(Math.max(legTarget, p.pumpMin + A), LEG.full - 0.06 - A);   // crouched or tall, he comes to where there is reach both ways
+        let want = Math.max(p.pumpMin, Math.min(LEG.full - 0.04, stance + (s.pumpMid - wl)));
+        if (s.landClock < 0.5) want = Math.max(want, Math.min(stance, legTarget));   // just landed: the legs are taking the landing, they do not fold for the next roller as well
+        term = (want - legTarget) * s.pump; legTarget += term;
+      }
+      // The legs are moving on purpose here, so their own damping must not fight it: the damper works on how far the
+      // leg's speed is from the speed the rider is asking of it.
+      s.rollLegV = dt > 0 && s.pump > 0 ? (term - (s.rollTerm || 0)) / dt : 0; s.rollTerm = term; s.rollAbs = -term;
+      if (Math.abs(s.rollLegV) > 6) s.rollLegV = 0;
+    } else s.rollLegV = 0;
     let F;
     // A pop needs something to push against. Once the board has left the water or the lip there is nothing
     // under it, and pushing on would only fire the light board away from the rider.
@@ -1469,7 +1536,7 @@
       F = p.riderMass * G + p.popForce * (1 + p.stagePop * (p.boardRockerType || 0) * Math.max(0, Math.min(1, (s.wRise || 0) / 1.0)));
     } else {
       const lc = 2 * p.legDamping * Math.sqrt(p.legStiffness * p.riderMass);
-      F = p.legStiffness * (legTarget - L) - lc * dL;
+      F = p.legStiffness * (legTarget - L) - lc * (dL - (s.rollLegV || 0));
       if (s.popTime >= 0 && !popAir && L >= LEG.full - 0.02) s.popTime = -1;
     }
     F = Math.max(-900, Math.min(6000, F));           // bindings can pull, legs have a limit
@@ -1529,6 +1596,8 @@
     const spinIn = down ? 0 : (input.spin || s.stickSpin || 0), wrapHalf = a => a - Math.PI * Math.round(a / Math.PI);
     if (s.airborne) {
       if (spinIn) s.floating = false;
+      if (!s.railFloat) s.airAt = s.time;
+      { const r = s.spin - (s.spinStart || 0); const k = s.spinPk || 0; if (Math.abs(r) > Math.abs(k) && (Math.abs(k) < 130 * DEG || r * k > 0)) s.spinPk = r; }   // the furthest he has turned this air, for a rewind
       if (s.stickSpin && !input.spin) {                   // the stick pull: the rider hauls the handle in to the hip. It is only as strong as the line was tight off the top, so a weak cut gives a weak spin
         const taut = Math.max(p.stickSpinFloor, Math.min(1, (Math.max(s.takeoffTension || 0, s.tension) - p.spinSlack) / (p.spinTaut - p.spinSlack))), top = p.stickSpinMax * taut * Math.abs(s.stickSpin), d = Math.sign(s.stickSpin);
         if (s.spinV * d < top) s.spinV = d * Math.min(top, s.spinV * d + p.stickSpinSnap * dt);   // the turn follows the stick almost at once, so the angle is simply how hard and how long it was pushed
@@ -1566,6 +1635,7 @@
             s.spinV += (Math.max(-11, Math.min(11, rem / Math.max(0.06, tl - 0.06))) - s.spinV) * Math.min(1, 12 * dt);
           } else {
             s.spinV *= Math.exp(-p.stickStop * dt);
+            s.spinStopT = s.time;   // he is stopping this spin (see the rail branch)
             if (Math.abs(e) < p.stickSquare * DEG) s.spin -= e * 6 * dt;
           }
         } else {                                          // opening up stops the spin and squares the board
@@ -1682,6 +1752,13 @@
       // turn the other way, and locked there. Coming back to straight is something he is doing, not a spin he threw:
       // he finishes it on the rail and stops at the straight he was coming back to.
       if (p.returnOnRail && s.spinBackT !== undefined && s.time - s.spinBackT < 0.15) { s.spinBackT = undefined; if (!spinIn && Math.abs(s.spinV) > 0.3 && s.spinV * wrapHalf(s.spin) < 0) { s.railSettle = p.railSettleTime + 0.3; s.railSettleTo = s.spin - wrapHalf(s.spin); } }
+      // Curtis, 2026-12-29: "Landing on rails sometimes produces a spinning glitch". A stick spin let go of in the air
+      // stops within a tenth of a second (stickStop). Let go in the last tenth before touching down, it was still
+      // turning as it landed, and on the rail that speed counted as a spin carried on, which only fades with friction:
+      // a board landed at 93 deg ran on round to 270. Letting go is him stopping the spin, and he goes on stopping it
+      // on the rail: it comes to rest on the quarter turn it was stopping at. A spin still held as it lands is still
+      // carried on (his 2026-12-24 rule). Letting go in the first moments on the rail stops as short as in the air.
+      if (p.landStopSpin && s.spinStopT !== undefined) { if (s.time - s.spinStopT < 0.05 && !spinIn && Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } s.spinStopT = undefined; }
       s.spinTaut = Math.max(0, Math.min(1, (s.tension - p.spinSlack) / (p.spinTaut - p.spinSlack)));
       if (spinIn && s.spinV * spinIn < 5) s.spinV += spinIn * p.railSpinPull * s.spinTaut * dt;
       s.spinV *= Math.exp(-(spinIn ? 0.3 : p.railSpinDrag) * dt);
@@ -1781,7 +1858,7 @@
       // The flex snap of an ollie: given once, as the board comes off the water (see the note where the pop starts).
       if (s.dryTime <= dt * 1.5 && s.ollied && s.popT < 0.6 && !s.flexSpent) { const dv = p.flexPop * (p.boardFlex / 26) * (s.flexLoad || 0) * (1 - Math.max(0, Math.min(1, (s.wRise || 0) / 1.0))); s.vz += dv; s.vbz += dv; s.flexSpent = true; s.flexLoad = 0; }
       if (s.dryTime > 0.06 && !s.airborne) {
-        s.airborne = true; s.airPasses = 0; s.last.from = s.onFeature; s.spinStart = s.onFeature === 2 ? s.spin : s.half * Math.PI;
+        s.airborne = true; s.airPasses = 0; s.last.from = s.onFeature; s.spinStart = s.onFeature === 2 ? s.spin : s.half * Math.PI; s.spinPk = 0;
         s.last.edge = s.onFeature === 2 ? 0 : s.edgeMem > 0.05 ? 1 : s.edgeMem < -0.05 ? -1 : 0; s.last.sw = Math.abs(Math.round(s.spinStart / Math.PI)) & 1; s.last.wrapped = !!s.wrapNow;   // for the trick's name
         if (s.onFeature !== 2) {                          // a popped take-off spins harder, and a pre-spin carries into the air
           // A spin is pulled off the handle as the board leaves, so it needs a tight line (Curtis): the tighter the
@@ -1851,6 +1928,11 @@
         if (!hop) { endFlip(s); s.raley = 0; s.raleyOn = false; }
         const q = s.last.from === 2 || (support && s.onFeature === 2) ? 90 : 180;
         s.last.spin = Math.round((s.spin - s.spinStart) / DEG / q) * q; s.last.passes = s.airPasses || 0;
+        // Curtis, 2026-12-29: "spin in one direction, then reverse the spin is called a rewind". He turned at least a half
+        // one way and came back at least a half the other way in the same air. It is named by the spin he threw first.
+        s.last.rewind = 0;
+        { const pk = s.spinPk || 0, rel = s.spin - s.spinStart, out = Math.round(Math.abs(pk) / DEG / 180) * 180, back = Math.round((pk - rel) * Math.sign(pk) / DEG / 180) * 180;
+          if (out >= 180 && back >= 180 && Math.abs(pk) >= 130 * DEG && (pk - rel) * Math.sign(pk) >= 130 * DEG) { s.last.rewind = back; s.last.spin = Math.sign(pk) * out; } }
         { const c0 = Math.cos(s.spinStart) * (p.stance < 0 ? -1 : 1); s.last.fs = Math.abs(c0) < 0.5 || !s.last.spin ? 0 : Math.sign(s.last.spin) * c0 < 0 ? 1 : -1; }   // frontside: the chest turns to face the way he is going first
         s.last.name = trickName(s.last);
         s.last.grab = s.grabBestT >= p.grabHold ? s.grabBest : '';     // held long enough to count
@@ -2062,6 +2144,7 @@
     const inv = j.raley ? (j.edge > 0 ? 'toeside raley' : 'raley') : j.flipKind || '';
     const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
     const pre = (j.wrapped && q >= 180 ? 'wrapped ' : '') + (j.sw ? 'switch ' : '');
+    if (j.rewind) { const n = trickName(Object.assign({}, j, { rewind: 0 })); return n + ' rewind' + (j.rewind !== q ? ' ' + j.rewind : ''); }
     if (inv) {
       const T = INVERTS[inv] || { 0: cap(inv) }, key = q ? (j.fs > 0 ? 'f' : j.fs < 0 ? 'b' : '') + q : 0;
       if (j.sw && inv === 'backroll' && key === 'f180' && !(j.flip > 1)) return (j.wrapped ? 'Wrapped half' : 'Half') + ' cab roll';

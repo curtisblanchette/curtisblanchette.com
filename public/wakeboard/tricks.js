@@ -42,6 +42,7 @@ self.WakeTricks = (() => {
     { id: 'spins', title: 'Spins', note: 'Left stick in the air. Let the stick come back to the middle after take-off, then push sideways and hold. A light push is a slow spin. Let go to stop. Handle passes happen by themselves.', tricks: [
       { name: 'Frontside 180, 360, 540', how: 'Push toward the heels and hold. The chest turns to face the way you are going first.', dials: [{ stick: 'L', path: ['c', 270], zones: [[240, 300]] }] },
       { name: 'Backside 180, 360, 540', how: 'Push toward the toes and hold. The back turns to the way you are going first. A slow one comes round late and compact.', dials: [{ stick: 'L', path: ['c', 90], zones: [[60, 120]] }] },
+      { name: 'Rewind', how: 'Spin at least a half one way, then push the stick the other way and bring it back at least a half in the same air. Named by the first spin: Frontside 180 rewind.', dials: [{ stick: 'L', path: ['c', 270], zones: [[240, 300]] }, { stick: 'L', path: ['c', 90], zones: [[60, 120]] }] },
       { name: 'Surface 180 and butters', how: 'On the water the spin is Q and E on the keys or the bumpers on a controller. The phone has no control for this yet.', dials: [] },
     ] },
     { id: 'mobes', title: 'Flip plus spin', note: 'Throw the flip, bring the stick back to the middle, then add the spin in the air.', table: [
@@ -52,7 +53,7 @@ self.WakeTricks = (() => {
       ['Front flip', '', '', 'Slim chance', 'Special K'],
       ['Raley', 'Krypt', 'Blind judge', '313', ''],
     ] },
-    { id: 'grabs', title: 'Grabs', note: 'Right stick, in the air. Let go of the pop first, then push a direction and hold it. Top half is the front hand, bottom half the rear hand. On the phone, tap beside the POP button.', tricks: [
+    { id: 'grabs', title: 'Grabs', note: 'Right stick, in the air. Let go of the pop first, then push a direction and hold it. Top half is the front hand, bottom half the rear hand. On the phone, tap beside the POP button. No crouch: the leg under that hand pulls its end of the board up to the hand and the other leg pokes its end out.', tricks: [
       { name: 'Nose grab', how: 'Straight up.', dials: [{ stick: 'R', path: ['c', 0], zones: [[-GRAB_END, GRAB_END]] }] },
       { name: 'Mute', how: 'Top half, toward the toes. Front hand.', dials: [{ stick: 'R', path: ['c', 60], zones: [[GRAB_END, 90]] }] },
       { name: 'Melon', how: 'Top half, toward the heels. Front hand.', dials: [{ stick: 'R', path: ['c', 300], zones: [[270, 360 - GRAB_END]] }] },

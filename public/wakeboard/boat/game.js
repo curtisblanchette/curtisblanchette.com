@@ -5,7 +5,7 @@ const cv = document.getElementById('view'), g = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const KEY = 'boat-wake-v2';
 // Only what the sliders set is remembered. Every other value always comes from wake-core.js.
-const KEEP = ['boardRockerType', 'boat', 'boatSpeed', 'ropeLength', 'ballast', 'riderMass', 'wakeScale', 'wakeSpread', 'lipSharpness', 'edgeGrip', 'ropeEA'];
+const KEEP = ['boardRockerType', 'boat', 'boatSpeed', 'ropeLength', 'ballast', 'riderMass', 'wakeScale', 'wakeSpread', 'lipSharpness', 'edgeGrip', 'ropeEA', 'dupPeak'];
 
 /* slider id -> param, with unit conversion */
 const S = {
@@ -16,6 +16,7 @@ const S = {
   wsize:   { get: p => p.wakeScale, set: (p, v) => p.wakeScale = v, show: v => `${Math.round(v * 100)}%` },
   wspread: { get: p => p.wakeSpread, set: (p, v) => p.wakeSpread = v, show: v => `${Math.round(v * 100)}%` },
   lip:     { get: p => p.lipSharpness, set: (p, v) => p.lipSharpness = v, show: v => `${Math.round(v * 100)}%` },
+  dpeak:   { get: p => p.dupPeak, set: (p, v) => p.dupPeak = v, show: v => v ? `${Math.round(v * 100)}%` : 'off, plain sum of the waves' },
   bite:    { get: p => p.edgeGrip, set: (p, v) => p.edgeGrip = v, show: v => `${Math.round(v * 100)}%` },
   ea:      { get: p => p.ropeEA / 1000, set: (p, v) => p.ropeEA = v * 1000, show: (v, p) => `${(1000 / (v * 1000 / p.ropeLength) * 100).toFixed(0)} cm per 1,000 N` },
 };
@@ -56,14 +57,18 @@ let graph = [];   // line tension over the last eight seconds, for the HUD
 function restart() { sim.reset(); pilot = null; banner = null; toasts = []; acc = 0; fx.reset(); shake = 0; hitStop = 0; graph = []; }
 cv.addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') { restart(); return; }
+  if (e.key === 'u' || e.key === 'U') { doubleUp(); return; }
   const k = MAP[e.key]; if (!k) return;
   e.preventDefault(); keys[k] = true; pilot = null;
 });
 addEventListener('keyup', e => { const k = MAP[e.key]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 /* thumb pads for phones: sideways is an analog edge, up and down shift weight to the nose or tail */
-const pad = TouchPad.mount({ stage: $('stage'), up: 'Weight to nose', down: 'Weight to tail', spin: true, onTouch: () => pilot = null, buttons: [{ label: 'Restart', tap: () => restart() }] });   // full screen on a phone held sideways: Restart sits at the top of the view
+const pad = TouchPad.mount({ stage: $('stage'), up: 'Weight to nose', down: 'Weight to tail', spin: true, onTouch: () => pilot = null, buttons: [{ label: 'Restart', tap: () => restart() }, { label: 'Double up', tap: () => doubleUp() }] });   // full screen on a phone held sideways: Restart sits at the top of the view
 $('reset').addEventListener('click', () => { restart(); cv.focus(); });
+/* Double up: the driver turns, U-turns and comes back across the boat's own wake. The physics is in wake-core.js. */
+function doubleUp() { pilot = null; sim.doubleUp(); }
+$('dup').addEventListener('click', () => { doubleUp(); cv.focus(); });
 $('slow').addEventListener('click', () => { slow = !slow; $('slow').textContent = 'Slow motion: ' + (slow ? 'on' : 'off'); });
 cv.addEventListener('pointerdown', () => cv.focus());
 /* The drawing buffer takes the shape of the view, so it can fill a phone screen held sideways. 1280 wide at least, as it always was. */
@@ -115,7 +120,8 @@ function frame(now) {
       const j = e.jump, last = toasts[toasts.length - 1];
       if (j.name || j.kind !== 'air' || !last || now - last.t > 2500) {
         let a = j.kind === 'wake to wake' ? 'Wake to wake' : j.kind === 'came up short' ? 'Came up short' : 'Air';
-        if (j.name) a = j.kind === 'air' ? j.name : j.name + (j.kind === 'wake to wake' ? ', wake to wake' : ', came up short');   // the proper name, built in the shared engine
+        if (j.doubleUp) a = 'Double up' + (j.kind === 'air' ? '' : ', ' + a.toLowerCase());
+        if (j.name) a = (j.doubleUp ? 'Double up ' : '') + (j.kind === 'air' ? j.name : j.name + (j.kind === 'wake to wake' ? ', wake to wake' : ', came up short'));   // the proper name, built in the shared engine
         let b = `${ft(j.top)} high · ${j.airtime.toFixed(2)} s · ${ft(j.distance)} across`;
         if (j.passes) b += ` · ${j.passes} handle pass${j.passes > 1 ? 'es' : ''}`;
         if (j.asked && !j.spin && j.taut < 0.3) b += ' · line too slack to pull a spin';
@@ -132,20 +138,35 @@ function frame(now) {
 window.__boat = { get sim() { return sim; }, restart, get fx() { return fx; } };   // for scripted checks, like window.__cable
 
 /* camera and projection. World: X forward, Y right, Z up, metres. */
-const cam = { x: 0, y: 0, z: 3, f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], F: 900, wide: 0 };
+const cam = { x: 0, y: 0, ly: 0, dup: 0, air: 0, z: 3, f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], F: 900, wide: 0 };
 const WIDE_FROM = 0.2, WIDE_FULL = 0.55, WIDE_ZOOM = 0.16;   // sideways reach as a share of rope length where the zoom starts and tops out, and how much closer it gets
 function aim() {
-  const r = sim.rider, W = cv.width, H = cv.height;
+  const r = sim.rider, W = cv.width, H = cv.height, tow = sim.towPoint(), c = Math.cos(sim.yaw), sn = Math.sin(sim.yaw);
   // How far out to the side of the tow point the rider is, 0 behind the boat to 1 well outside the wake (Curtis:
   // "camera follow and zoom slight in when wide from the tow point"). Eased, so a quick cut does not pump the view.
-  const wq = Math.min(1, Math.max(0, (Math.abs(r.y - sim.towPoint().y) / p.ropeLength - WIDE_FROM) / (WIDE_FULL - WIDE_FROM)));
+  const wq = Math.min(1, Math.max(0, (Math.abs(r.ly) / p.ropeLength - WIDE_FROM) / (WIDE_FULL - WIDE_FROM)));
   cam.wide += (wq * wq * (3 - 2 * wq) - cam.wide) * 0.04;
   const wide = cam.wide;
-  cam.x = r.x - 9; cam.y += (r.y * (0.8 + 0.17 * wide) - cam.y) * 0.12; cam.z = 3.1;
+  // The camera sits behind the rider in the boat's frame (l metres ahead of the tow point, y to its right), so when
+  // the boat turns the view turns with it and left and right on the stick stay left and right on the screen.
+  cam.ly += (r.ly * (0.8 + 0.17 * wide) - cam.ly) * 0.12;
   const jx = (Math.random() - 0.5) * 0.5 * shake * shake, jy = (Math.random() - 0.5) * 0.5 * shake * shake, jz = (Math.random() - 0.5) * 0.6 * shake * shake;   // the slam's jolt: this frame only
-  cam.x += jx; cam.z += jz;
-  const tx = r.x + 16, ty = r.y * (0.3 + 0.5 * wide) + jy * 6, tz = 0.6;
-  let fx = tx - cam.x, fy = ty - cam.y, fz = tz - cam.z; const n = Math.hypot(fx, fy, fz); fx /= n; fy /= n; fz /= n;
+  // Double up (Curtis: "Help the rider see the upcoming rollers by changing the camera angle slightly"): as the boat
+  // comes out of the U-turn the camera lifts and looks further ahead, so the rollers lying across the course show as
+  // bands on the water beyond the boat. It settles back once they have gone by.
+  // Then it comes back down as the first roller of a set nears the rider (Curtis: "move the camera back down to a
+  // lower angle to help timing the rider as he rides over the rollers"): down by the time it is a second away, and
+  // it stays down until that set has passed under the board.
+  const pl = sim.plan; let look = pl && !sim.fallen && (pl.state === 'rollers' || (pl.phase === 2 && pl.left < 2.2)) ? 1 : 0;
+  if (look && pl.r) { const ro = pl.r; look = 0; for (let k = 0; k < ro.d.length; k += ro.n) { if (ro.t[k + ro.n - 1] < -0.4) continue; look = Math.max(0, Math.min(1, (ro.t[k] - 1) / 1.6)); break; } }
+  cam.dup += (look - cam.dup) * (look < cam.dup ? 0.05 : 0.025); const du = cam.dup * cam.dup * (3 - 2 * cam.dup);
+  const cl = r.lx - 9 - 4 * du + jx, tl = r.lx + 16 + 8 * du, ty = r.ly * (0.3 + 0.5 * wide) + jy * 6; let tz = 0.6;
+  // A big air (Curtis: "Rider needs to remain in frame for double up jumps. He's jumping out of sight"): above the
+  // height of an ordinary wake jump the camera pulls back, rises a little and looks up with the rider.
+  const hi = Math.max(0, sim.s.z - 3.0); cam.air += (hi - cam.air) * (hi > cam.air ? 0.2 : 0.08); const ar = cam.air;
+  cam.x = tow.x + (cl - 1.1 * ar) * c - cam.ly * sn; cam.y = tow.y + (cl - 1.1 * ar) * sn + cam.ly * c; cam.z = 3.1 + 3.3 * du + 0.45 * ar + jz;
+  const tx = tow.x + tl * c - ty * sn, tyw = tow.y + tl * sn + ty * c; tz += 1.4 * ar;
+  let fx = tx - cam.x, fy = tyw - cam.y, fz = tz - cam.z; const n = Math.hypot(fx, fy, fz); fx /= n; fy /= n; fz /= n;
   const rl = Math.hypot(fx, fy), rx = -fy / rl, ry = fx / rl;
   cam.f = [fx, fy, fz]; cam.r = [rx, ry, 0]; cam.u = [-fz * ry, fz * rx, fx * ry - fy * rx];
   cam.F = W * 0.72 * (1 + WIDE_ZOOM * wide); cam.cx = W / 2; cam.cy = H * 0.42;
@@ -162,46 +183,78 @@ function poly(pts, fill, stroke, w) {
 }
 function seg(a, b, col, w) { if (!a || !b) return; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.stroke(); }
 
-/* water: a grid fixed to the lake, so it streams past and shows speed */
-const DX = 0.75, DY = 0.6, NY = 56;
-function waterRows(xFar, xNear) {
-  const k0 = Math.floor(xFar / DX), k1 = Math.ceil(xNear / DX);
-  for (let k = k0; k > k1; k--) {
-    const xa = k * DX, xb = xa - DX;
-    for (let j = 0; j < NY; j++) {
-      const ya = (j - NY / 2) * DY + Math.round(cam.y / DY) * DY, yb = ya + DY;
-      const jj = Math.round(ya / DY);
-      const sa = sim.sOf(xa), sb = sim.sOf(xb), w = sim.wake;
-      const z00 = w.z(sa, ya), z01 = w.z(sa, yb), z10 = w.z(sb, ya), z11 = w.z(sb, yb);
-      const a = P(xa, ya, z00), b = P(xa, yb, z01), c = P(xb, yb, z11), d = P(xb, ya, z10);
-      if (!a || !b || !c || !d) continue;
-      const sy = (z01 - z00 + z11 - z10) / (2 * DY), sx = (z00 - z10 + z01 - z11) / (2 * DX);
-      const lit = clamp(0.45 + 0.8 * sx - 0.6 * sy + 0.45 * (z00 + z11), 0, 1.2); // light from the right, low
-      const foam = w.foam((sa + sb) / 2, ya + DY / 2), chk = ((k + jj) & 1) ? 0.022 : 0;
-      const far = clamp((a[2] - 12) / 45, 0, 1);
-      let R = lerp(12, 70, lit) , Gc = lerp(62, 150, lit), B = lerp(74, 165, lit);
-      R = lerp(R, 236, foam * 0.85) + chk * 255; Gc = lerp(Gc, 246, foam * 0.85) + chk * 255; B = lerp(B, 248, foam * 0.85) + chk * 255;
-      R = lerp(R, 150, far * 0.7); Gc = lerp(Gc, 196, far * 0.7); B = lerp(B, 206, far * 0.7);
-      const col = `rgb(${R | 0},${Gc | 0},${B | 0})`;
-      poly([a, b, c, d], col, col, 1);
-    }
+/* water: a grid fixed to the lake, so it streams past and shows speed. The boat can turn, so the rows run along
+ * whichever lake axis the camera is looking down, far rows first, and each row is centred on the line of sight.
+ * Heights come from sim.sample: every wave near that spot of the lake added up. */
+const DX = 0.75, DY = 0.6, HALF = 16.8, FAR = 76, WS = { wl: 0, foam: 0 };
+const grid = { ax: 0, dir: 1, dR: DX, dC: DY, tan: 0, half: 28, hx: 1, hy: 0, camA: 0, lineA: null, lineB: null };
+function newLine() { return { j0: 0, n: 0, z: new Float64Array(160), fm: new Float64Array(160), px: new Float64Array(160), py: new Float64Array(160), pd: new Float64Array(160) }; }
+grid.lineA = newLine(); grid.lineB = newLine();
+function gridAim() {
+  const hl = Math.hypot(cam.f[0], cam.f[1]) || 1, hx = cam.f[0] / hl, hy = cam.f[1] / hl, G = grid;
+  G.hx = hx; G.hy = hy; G.ax = Math.abs(hx) >= Math.abs(hy) ? 0 : 1;
+  const fr = G.ax ? hy : hx, fc = G.ax ? hx : hy;
+  G.dir = fr < 0 ? -1 : 1; G.dR = G.ax ? DY : DX; G.dC = G.ax ? DX : DY;
+  G.tan = fc / Math.abs(fr); G.half = Math.min(70, Math.ceil(HALF / Math.abs(fr) / G.dC)); G.cdir = fc < 0 ? -1 : 1;
+  G.camA = G.dir * (G.ax ? cam.y : cam.x); G.camC = G.ax ? cam.x : cam.y; G.far = G.camA + FAR * (1 + 0.6 * cam.dup) * Math.abs(fr);
+}
+const rowOf = (x, y) => grid.dir * (grid.ax ? y : x);   // how far along the row axis a point of the lake is: bigger is further from the camera
+/* one line of grid corners at row coordinate A: heights, foam and screen points */
+function gridLine(Ln, A) {
+  const G = grid, cc = G.camC + (A - G.camA) * G.tan, j0 = Math.round(cc / G.dC) - G.half, n = 2 * G.half + 2, r = G.dir * A;
+  Ln.j0 = j0; Ln.n = n;
+  for (let q = 0; q < n; q++) {
+    const cv_ = (j0 + q) * G.dC, x = G.ax ? cv_ : r, y = G.ax ? r : cv_;
+    sim.sample(x, y, WS); Ln.z[q] = WS.wl; Ln.fm[q] = WS.foam;
+    const pt = P(x, y, WS.wl); if (pt) { Ln.px[q] = pt[0]; Ln.py[q] = pt[1]; Ln.pd[q] = pt[2]; } else Ln.pd[q] = -1;
   }
 }
+/* draws the rows of cells from index mFrom down to mTo (a cell m lies between row coordinates m dR and (m + 1) dR) */
+function waterRows(mFrom, mTo) {
+  const G = grid; let A = G.lineA, B = G.lineB;
+  if (mFrom < mTo) return;
+  gridLine(A, (mFrom + 1) * G.dR);
+  for (let m = mFrom; m >= mTo; m--) {
+    gridLine(B, m * G.dR);
+    const lo = Math.max(A.j0, B.j0), hi = Math.min(A.j0 + A.n, B.j0 + B.n) - 1, kL = G.dir > 0 ? m : -m - 1;
+    for (let t = 0; t < hi - lo; t++) {
+      const j = G.cdir > 0 ? hi - 1 - t : lo + t, a = j - A.j0, b = j - B.j0;   // far side of the row first
+      if (A.pd[a] < 0 || A.pd[a + 1] < 0 || B.pd[b] < 0 || B.pd[b + 1] < 0) continue;
+      const z00 = A.z[a], z01 = A.z[a + 1], z10 = B.z[b], z11 = B.z[b + 1];
+      // slopes along the row axis and across it, turned into the camera's own forward and right, so a wave's face reads
+      // the same whichever way the boat is heading
+      const sr = (z00 - z10 + z01 - z11) / (2 * G.dR) * G.dir, sc = (z01 - z00 + z11 - z10) / (2 * G.dC);
+      const gxw = G.ax ? sc : sr, gyw = G.ax ? sr : sc, sx = gxw * G.hx + gyw * G.hy, sy = -gxw * G.hy + gyw * G.hx;
+      const lit = clamp(0.45 + 0.8 * sx - 0.6 * sy + 0.45 * (z00 + z11), 0, 1.2); // light from the right, low
+      const foam = (A.fm[a] + A.fm[a + 1] + B.fm[b] + B.fm[b + 1]) / 4, chk = ((kL + j) & 1) ? 0.022 : 0;
+      const far = clamp((A.pd[a] - 12) / (45 + 45 * cam.dup), 0, 1);   // the haze stands further off while the camera is up looking for rollers
+      let R = lerp(12, 70, lit) , Gc = lerp(62, 150, lit), Bc = lerp(74, 165, lit);
+      R = lerp(R, 236, foam * 0.85) + chk * 255; Gc = lerp(Gc, 246, foam * 0.85) + chk * 255; Bc = lerp(Bc, 248, foam * 0.85) + chk * 255;
+      R = lerp(R, 150, far * 0.7); Gc = lerp(Gc, 196, far * 0.7); Bc = lerp(Bc, 206, far * 0.7);
+      const col = `rgb(${R | 0},${Gc | 0},${Bc | 0})`;
+      g.beginPath(); g.moveTo(A.px[a], A.py[a]); g.lineTo(A.px[a + 1], A.py[a + 1]); g.lineTo(B.px[b + 1], B.py[b + 1]); g.lineTo(B.px[b], B.py[b]); g.closePath();
+      g.fillStyle = col; g.fill(); g.strokeStyle = col; g.lineWidth = 1; g.stroke();
+    }
+    const sw = A; A = B; B = sw;
+  }
+}
+/* a point of the boat: l metres ahead of the tow point, y to the right, z up */
+function BP(l, y, z) { const c = Math.cos(sim.yaw), sn = Math.sin(sim.yaw); return P(sim.boat.x + l * c - y * sn, sim.boat.y + l * sn + y * c, z); }
 function drawBoat() {
-  const b = C.BOATS[p.boat], tow = sim.towPoint(), x1 = sim.boat.x - p.towToTransom, x0 = x1 + b.length, hw = b.beam / 2;
+  const b = C.BOATS[p.boat], tow = sim.towPoint(), x1 = -p.towToTransom, x0 = x1 + b.length, hw = b.beam / 2;
   const sink = p.towHeight - tow.z, top = 0.85 - sink, wl = -0.25;
   const hull = '#e9eef0', dark = '#16323a', acc = '#ff6a2b';
-  poly([P(x0, -hw * 0.5, top), P(x0, hw * 0.5, top), P(x1, hw, top), P(x1, -hw, top)], '#cfd9dc');
-  poly([P(x1, -hw, top), P(x0, -hw * 0.5, top), P(x0, -hw * 0.5, wl), P(x1, -hw, wl)], hull);
-  poly([P(x1, hw, top), P(x0, hw * 0.5, top), P(x0, hw * 0.5, wl), P(x1, hw, wl)], hull);
-  poly([P(x1, -hw, top), P(x1, hw, top), P(x1, hw * 0.92, wl), P(x1, -hw * 0.92, wl)], dark);
-  poly([P(x1 - 0.6, -hw * 0.8, 0.05), P(x1 - 0.6, hw * 0.8, 0.05), P(x1, hw * 0.8, 0.05), P(x1, -hw * 0.8, 0.05)], '#8a6b4a');
+  poly([BP(x0, -hw * 0.5, top), BP(x0, hw * 0.5, top), BP(x1, hw, top), BP(x1, -hw, top)], '#cfd9dc');
+  poly([BP(x1, -hw, top), BP(x0, -hw * 0.5, top), BP(x0, -hw * 0.5, wl), BP(x1, -hw, wl)], hull);
+  poly([BP(x1, hw, top), BP(x0, hw * 0.5, top), BP(x0, hw * 0.5, wl), BP(x1, hw, wl)], hull);
+  poly([BP(x1, -hw, top), BP(x1, hw, top), BP(x1, hw * 0.92, wl), BP(x1, -hw * 0.92, wl)], dark);
+  poly([BP(x1 - 0.6, -hw * 0.8, 0.05), BP(x1 - 0.6, hw * 0.8, 0.05), BP(x1, hw * 0.8, 0.05), BP(x1, -hw * 0.8, 0.05)], '#8a6b4a');
   const wx = x1 + b.length * 0.55;
-  poly([P(wx, -hw * 0.85, top), P(wx, hw * 0.85, top), P(wx - 0.4, hw * 0.8, top + 0.55), P(wx - 0.4, -hw * 0.8, top + 0.55)], 'rgba(30,60,70,.75)');
-  const tb = sim.boat.x + 0.7;
-  for (const sgn of [-1, 1]) seg(P(tb, sgn * hw * 0.95, top), P(tow.x, sgn * hw * 0.8, tow.z), dark, 5), seg(P(tow.x - 1.2, sgn * hw * 0.95, top), P(tow.x, sgn * hw * 0.8, tow.z), dark, 4);
-  seg(P(tow.x, -hw * 0.8, tow.z), P(tow.x, hw * 0.8, tow.z), dark, 6);
-  const t = P(tow.x, 0, tow.z); if (t) { g.fillStyle = acc; g.beginPath(); g.arc(t[0], t[1], 4, 0, 7); g.fill(); }
+  poly([BP(wx, -hw * 0.85, top), BP(wx, hw * 0.85, top), BP(wx - 0.4, hw * 0.8, top + 0.55), BP(wx - 0.4, -hw * 0.8, top + 0.55)], 'rgba(30,60,70,.75)');
+  const tb = 0.7;
+  for (const sgn of [-1, 1]) seg(BP(tb, sgn * hw * 0.95, top), BP(0, sgn * hw * 0.8, tow.z), dark, 5), seg(BP(-1.2, sgn * hw * 0.95, top), BP(0, sgn * hw * 0.8, tow.z), dark, 4);
+  seg(BP(0, -hw * 0.8, tow.z), BP(0, hw * 0.8, tow.z), dark, 6);
+  const t = BP(0, 0, tow.z); if (t) { g.fillStyle = acc; g.beginPath(); g.arc(t[0], t[1], 4, 0, 7); g.fill(); }
 }
 /* The board and rider are drawn by rider-view.js: the one board and pose model shared with cable riding. */
 const riderCam = { get x() { return cam.x; }, get y() { return cam.y; }, get z() { return cam.z; }, get f() { return cam.F; }, get fx() { return cam.f[0]; }, get fy() { return cam.f[1]; }, get fz() { return cam.f[2]; } };
@@ -240,7 +293,7 @@ function hud(now) {
   // Speed, edge, drag, and how far out or how high.
   const rows = [['Speed', (Math.hypot(s.vx, s.vy) / MPH).toFixed(0) + ' mph'], ['Boat', (sim.boat.v / MPH).toFixed(0) + ' mph'],
                 ['Edge', Math.abs(s.edge / DEG).toFixed(0) + '°' + (Math.abs(s.edge) > 0.03 ? (s.edge > 0 ? ' right' : ' left') : '')],
-                ['Drag', Math.round(s.drag) + ' N'], [s.airborne ? 'Height' : 'Out from boat', s.airborne ? Math.max(0, s.zb).toFixed(2) + ' m' : Math.abs(s.y).toFixed(1) + ' m']];
+                ['Drag', Math.round(s.drag) + ' N'], [s.airborne ? 'Height' : 'Out from boat', s.airborne ? Math.max(0, s.zb).toFixed(2) + ' m' : Math.abs(sim.rider.ly).toFixed(1) + ' m']];
   const rw = small ? 100 : 124, rx = W - hp - rw;
   g.fillStyle = PANEL; g.fillRect(rx, by, rw, (rows.length * 19 + 7) * u);
   rows.forEach((r, i) => { text(r[0], rx + 8, by + (19 + i * 19) * u, 12 * u, '#c3d6dc'); text(r[1], rx + rw - 8, by + (19 + i * 19) * u, 15 * u, HC.paper, 'right', 700); });
@@ -261,11 +314,18 @@ function hud(now) {
   g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ox, my + 4); g.lineTo(ox, my + mw - 4); g.stroke();
   g.save(); g.beginPath(); g.rect(mx, my, mw, mw); g.clip();
   g.strokeStyle = 'rgba(214,236,238,.45)'; g.lineWidth = 1;
-  for (const side of [-1, 1]) { g.beginPath(); for (let d = 0; d <= 36; d += 2) { const yy = oy + d * sc, xx = ox + side * sim.wake.crestY(d - p.towToTransom) * sc; d ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke(); }
-  const mpx = ox + s.y * sc, mpy = oy + (s.cx - s.x) * sc;
+  // The wake's crests lie along the boat's track, wherever it has been: after a turn the old ones show up here as the rollers.
+  { const tr = sim.track, Lh = tr.len, LO = {};
+    for (const side of [-1, 1]) { g.beginPath(); let pen = false;
+      for (let i = tr.n - 1; i >= 0; i -= 2) {
+        const d = Lh - tr.L[i] - p.towToTransom, yc = side * sim.wake.crestY(d); sim.local(tr.X[i] - tr.HY[i] * yc, tr.Y[i] + tr.HX[i] * yc, LO);
+        const xx = ox + LO.y * sc, yy = oy + (LO.s + p.towToTransom) * sc, inside = Math.abs(LO.y) < 40 && LO.s > -20 && LO.s < 60;
+        if (inside) { pen ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } pen = inside;
+      } g.stroke(); } }
+  const mpx = ox + sim.rider.ly * sc, mpy = oy - sim.rider.lx * sc;
   g.strokeStyle = tensionColor(s.tension); g.lineWidth = 1.5; g.beginPath(); g.moveTo(ox, oy); g.lineTo(mpx, mpy); g.stroke();
   g.fillStyle = HC.paper; g.fillRect(ox - 3, oy - 3, 6, 6);
-  g.save(); g.translate(mpx, mpy); g.rotate(s.yaw); g.fillStyle = HC.hot; g.fillRect(-2.5, -7, 5, 14); g.restore();
+  g.save(); g.translate(mpx, mpy); g.rotate(s.yaw - sim.yaw); g.fillStyle = HC.hot; g.fillRect(-2.5, -7, 5, 14); g.restore();
   g.restore();
   text('Top view', mx + 6, my + mw - 7, 11 * u, '#a9c4cc', 'left', 500);
   // Boat only: a cross-section of the wake where the rider is, in the same panel style, beside the top view.
@@ -274,9 +334,9 @@ function hud(now) {
     const chh = 62, cx0 = mx - 8 - cw, cy0 = H - hp - chh, sb = o.s || 20, span = 11, mid = cy0 + 42, k = cw / (2 * span), vz = k * 1.6;
     g.fillStyle = PANEL; g.fillRect(cx0, cy0, cw, chh);
     g.beginPath(); g.moveTo(cx0, cy0 + chh);
-    for (let i = 0; i <= 80; i++) { const yy = -span + i / 80 * 2 * span; g.lineTo(cx0 + i / 80 * cw, mid - sim.wake.z(sb, yy) * vz); }
+    const WP = {}; for (let i = 0; i <= 80; i++) { const yy = -span + i / 80 * 2 * span; sim.world(sb, yy, WP); g.lineTo(cx0 + i / 80 * cw, mid - sim.surface(WP.x, WP.y) * vz); }   // the water as it is on a line across the boat's course at the rider: a roller crossing shows here
     g.lineTo(cx0 + cw, cy0 + chh); g.closePath(); g.fillStyle = 'rgba(47,127,149,.7)'; g.fill();
-    const wx = cx0 + cw / 2 + clamp(s.y, -span, span) * k, wz = Math.max(cy0 + 20, mid - s.zb * vz), leg = Math.max(0, s.z - s.zb) * vz;
+    const wx = cx0 + cw / 2 + clamp(sim.rider.ly, -span, span) * k, wz = Math.max(cy0 + 20, mid - s.zb * vz), leg = Math.max(0, s.z - s.zb) * vz;
     g.save(); g.translate(wx, wz); g.rotate(s.edge * 0.9); g.fillStyle = HC.hot; g.fillRect(-6, -2.5, 12, 2.5); g.fillStyle = HC.paper; g.fillRect(-1, -2.5 - leg, 2, leg); g.restore();
     text(`Wake ${ft(2 * o.crestY)} wide · ${ft(sim.wake.height(sb))} tall`, cx0 + 6, cy0 + 13, 11, '#a9c4cc', 'left', 500);
   }
@@ -287,6 +347,21 @@ function hud(now) {
   const notes = [];
   if (loading) notes.push(['Loaded. Let go to pop', HC.rope]);
   else if (pilot) notes.push(['Demo riding', HC.rope]);
+  if (sim.plan && !sim.fallen) {
+    // Double up: what the boat is doing, then how long until each of the old wake's two rollers reaches the rider.
+    const pl = sim.plan, ro = pl.r, way = pl.side < 0 ? 'left' : 'right';
+    if (pl.state === 'turn' && !(ro && pl.left < 0.5)) notes.push([pl.left > 2.2 ? `Double up: boat turning ${way}` : `Double up: boat coming back round to cross its wake`, HC.rope]);
+    else if (ro) {
+      // Which roller is next, counted within its set of three, and the cue riders use: start the edge as the boat hits the second roller.
+      let k = 0; while (k < ro.d.length && ro.t[k] <= 0.05) k++;
+      if (k >= ro.d.length) notes.push(['Double up: rollers gone by', HC.rope]);
+      else {
+        const set = k < ro.n ? 0 : 1, num = k - set * ro.n + 1, second = set * ro.n + 1, boatOn = ro.d[second] - ro.lx;   // how far the boat still is from the second roller of this set
+        const cue = k <= second && boatOn < 0 && boatOn > -14 ? 'Boat is on roller 2. Edge in' : `Roller ${num} of ${ro.n} in ${ro.t[k].toFixed(1)} s`;
+        notes.push([`Double up${set ? ', far set' : ''}: ${cue}`, HC.rope]);
+      }
+    }
+  }
   else if (sim.t < 6 && !sim.fallen) notes.push([pad.on ? 'Edge out with your left thumb' : 'Click here, then edge out with A or D', HC.rope]);
   while (toasts.length && now - toasts[0].t > 5500) toasts.shift();
   {
@@ -306,21 +381,24 @@ function hud(now) {
   g.restore();
 }
 function draw(now) {
-  aim();
-  const W = cv.width, H = cv.height, hz = P(cam.x + 4000, cam.y, 0), hy = hz ? hz[1] : H * 0.3;
+  aim(); gridAim();
+  const W = cv.width, H = cv.height, G = grid, hz = P(cam.x + 4000 * G.hx, cam.y + 4000 * G.hy, 0), hy = hz ? hz[1] : H * 0.3;
   const sky = g.createLinearGradient(0, 0, 0, hy); sky.addColorStop(0, '#7fb4c4'); sky.addColorStop(1, '#d6e8ec');
   g.fillStyle = sky; g.fillRect(0, 0, W, hy + 1);
+  // The far shore: its outline belongs to the compass bearing, so it slides across as the boat turns.
+  const bear = Math.atan2(G.hy, G.hx);
   g.fillStyle = '#35666b'; g.beginPath(); g.moveTo(0, hy + 1);
-  for (let i = 0; i <= 40; i++) g.lineTo(i / 40 * W, hy - 8 - 10 * Math.abs(Math.sin(i * 1.7 + Math.floor(cam.y * 0) ) * Math.cos(i * 0.6)));
+  for (let i = 0; i <= 80; i++) { const sx = i / 80 * W, b = bear + Math.atan((sx - cam.cx) / cam.F); g.lineTo(sx, hy - 8 - 10 * Math.abs(Math.sin(b * 56) * Math.cos(b * 20))); }
   g.lineTo(W, hy + 1); g.fill();
   g.fillStyle = '#96c4ce'; g.fillRect(0, hy, W, H - hy);
-  const r = sim.rider, bx = sim.boat.x;
-  waterRows(bx + 46, bx + 9);
-  waterRows(bx + 9 - DX, bx - 2.2);
-  drawBoat();
-  waterRows(bx - 2.2 - DX, r.x + 0.4);
-  drawRider();
-  waterRows(r.x + 0.4 - DX, cam.x + 1);
+  // Far water first, then the boat and the rider each go in after the water behind them, whichever is further away first.
+  const r = sim.rider, b = C.BOATS[p.boat], c = Math.cos(sim.yaw), sn = Math.sin(sim.yaw);
+  let rear = 1e9;
+  for (const l of [-p.towToTransom, b.length - p.towToTransom]) for (const y of [-b.beam / 2, b.beam / 2]) rear = Math.min(rear, rowOf(sim.boat.x + l * c - y * sn, sim.boat.y + l * sn + y * c));
+  const things = [{ a: rear + 0.8, draw: drawBoat }, { a: rowOf(r.x, r.y) + 0.4, draw: drawRider }].sort((u, v) => v.a - u.a);
+  let m = Math.floor(G.far / G.dR); const end = Math.floor((G.camA + 1) / G.dR);
+  for (const th of things) { const to = Math.max(end, Math.floor(th.a / G.dR)); waterRows(m, to); m = to - 1; th.draw(); }
+  waterRows(m, end);
   fx.draw(sim.s.time);   // the trail lies on the water in front of the camera, so it goes on after the nearest water
   hud(now);
 }

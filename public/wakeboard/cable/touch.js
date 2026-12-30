@@ -260,8 +260,18 @@ const TouchPad = (() => {
     const top = document.createElement('div'); top.className = 'tp-top'; stage.append(top);
     const tapBtn = (label, cls, fn) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; top.append(b);
-      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
-      b.addEventListener('click', e => { e.stopPropagation(); fn(); b.blur(); });
+      // A phone only sends a click for a tap made with no other finger on the screen, so with a thumb resting on a pad
+      // these buttons did nothing. The tap is taken from the finger lifting on the button; a click still works for a
+      // mouse or a keyboard, and one tap never counts twice.
+      let pid = null, at = -1e9;
+      const inside = e => { const r = b.getBoundingClientRect(), m = 10; return e.clientX >= r.left - m && e.clientX <= r.right + m && e.clientY >= r.top - m && e.clientY <= r.bottom + m; };
+      const fire = () => { const t = Date.now(); if (t - at < 500) return; at = t; fn(); b.blur(); };
+      b.addEventListener('pointerdown', e => { pid = e.pointerId; e.preventDefault(); e.stopPropagation(); });
+      b.addEventListener('pointerup', e => { if (e.pointerId !== pid) return; pid = null; e.stopPropagation(); if (inside(e)) fire(); });
+      b.addEventListener('pointercancel', e => { if (e.pointerId === pid) pid = null; });
+      b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+      b.addEventListener('touchend', e => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); const t = e.changedTouches[0]; if (t && inside(t)) fire(); });   // no late click either: it could land on whatever the tap just opened
+      b.addEventListener('click', e => { e.stopPropagation(); fire(); });
     };
     const side = matchMedia('(orientation:landscape)');
     let menu = false;                                      // true after Menu, until Full screen is tapped or the phone is turned again

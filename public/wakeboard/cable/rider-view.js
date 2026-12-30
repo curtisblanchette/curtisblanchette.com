@@ -195,7 +195,7 @@
     // to water smoothly").
     const nowL = performance.now(), dtL = Math.min(0.05, (nowL - (rig.landT || nowL)) / 1000); rig.landT = nowL;
     const hAbove = Math.max(0, s.zb - groundAt(s.x, s.y)), ttl = s.airborne && s.vbz < 0 ? hAbove / Math.max(0.5, -s.vbz) : 9, openUp = Math.max(0, Math.min(1, (0.32 - ttl) / 0.2));
-    const tkWant = s.fallen ? 0 : Math.max(s.tuck || 0, 0.85 * crab, 0.6 * (s.flipTuck || 0), 0.9 * (s.grabK || 0)) * (1 - openUp);
+    const tkWant = s.fallen ? 0 : Math.max(s.tuck || 0, 0.85 * crab, 0.6 * (s.flipTuck || 0), (s.grabTilt === undefined ? 0.9 : 0.25) * (s.grabK || 0)) * (1 - openUp);
     rig.tk = s.fallen || rig.tk === undefined ? tkWant : rig.tk + (tkWant - rig.tk) * (1 - Math.exp(-dtL / 0.07));
     const tk = rig.tk;        // tucked in the air: the board comes up under the hips, knees to the chest
     const L = (s.z - s.zb) * (1 - 0.42 * tk), lean = s.fallen ? 1.1 : s.edge * 0.85 * (1 - 0.85 * (s.onFeature === 2 ? s.grip || 0 : 0)) * (1 - 0.6 * (s.sqUp || 0)), sl = Math.sin(lean), cl = Math.cos(lean);
@@ -252,9 +252,12 @@
     } else { rig.flipLeft = 0; rig.ralLeft = 0; }
 
     // Board: a tilted plank.
-    const pitch = (s.pitch === undefined ? s.trim * flip : s.pitch) + 0.1 * crab, rollB = (s.roll === undefined ? s.edge : s.roll) * flip - 0.3 * crab * stance;   // crabbed: nose up a little and the base shown, heels dropped
+    const pitch = (s.pitch === undefined ? s.trim * flip : s.pitch) + 0.1 * crab + (s.grabTilt || 0) * (1 - openUp),   // in a grab the leg under the hand pulls its end of the board up and the other leg pokes its end away
+     gOut = (s.grabOut || 0) * (1 - openUp), rollB = (s.roll === undefined ? s.edge : s.roll) * flip - 0.3 * crab * stance - gOut * stance * (p.indySign || 1);   // crabbed: nose up a little and the base shown, heels dropped
     const ct = Math.cos(pitch), st = Math.sin(pitch), ce = Math.cos(rollB), se = Math.sin(rollB);
     let ax = [hd[0] * ct, hd[1] * ct, st], wd = [rt[0] * ce, rt[1] * ce, -se];
+    if (gOut > 0) { bc = add(bc, [rt[0] * stance * (p.indySign || 1), rt[1] * stance * (p.indySign || 1), 0], 0.8 * Math.sin(gOut)); bc[2] += 0.8 * (1 - Math.cos(gOut)); }   // an indy: both legs straight out in front, the board swung up with them
+    if (s.grabShift) bc = add(bc, ax, s.grabShift * (1 - openUp));   // a poked grab: the board is pushed out under the straight leg
     // A wakeboard is not a plank: it has continuous rocker (tips about 7 cm above the middle), a waist that
     // narrows to rounded tips, and some thickness. Drawn as slices along its length, far end first.
     let nr = [ax[1] * wd[2] - ax[2] * wd[1], ax[2] * wd[0] - ax[0] * wd[2], ax[0] * wd[1] - ax[1] * wd[0]]; if (nr[2] < 0) nr = nr.map(v => -v);
@@ -396,7 +399,7 @@
       // turn so the far one comes forward and its arm reaches across in front of the belly. Flat or on a light edge
       // the far hand can come off.
       hard = clamp01((toe - 0.55) / 0.35);
-      if (backK > 0) handle = mix(handle, add(add(add(seat, spine, 0.1 + 0.02 * hard), sa, backS * (0.25 - 0.05 * hard)), cf, 0.03 + 0.1 * hard), backK);
+      if (backK > 0) handle = mix(handle, add(add(add(seat, spine, 0.1 + (p.toeTuckOld ? 0.02 : -0.1) * hard), sa, backS * (0.25 + (p.toeTuckOld ? -0.05 : 0.02) * hard)), cf, 0.03 + (p.toeTuckOld ? 0.1 : -0.05) * hard), backK);   // Curtis, 2026-12-30: "Review the hard toeside edge. His arms look stupid": the handle was held out in front of the belly with the rope coming from behind him, so the rope ran through his body. Tucked it sits at the side of the lead hip, where the rope clears his back
       // Or the same hard edge is held wrapped: the handle in the small of the back towards the far hip, in the far
       // hand, with the near hand off. Which of the two is picked once as the hard edge starts and kept until it ends.
       // THE ONE PLACE THAT CHOOSES: a wrap control only has to set s.wrapHold (true or false); until there is one it is random.
@@ -481,6 +484,7 @@
     const frontBoth = 1 - spinAct * (1 - clamp01((cT - 0.25) / 0.45));
     const gripOf = out => Math.max(frontBoth, clamp01(0.5 + out * sT * 2.4));
     const bk = backK * (1 - wrapK), ba = unit([sa[0] * (1 - bk) - cf[0] * backS * bk, sa[1] * (1 - bk) - cf[1] * backS * bk, 0]);   // the way the bar lies, lead hand's end first
+    const want = {};
     const arm = sh => {
       const out = sh === shA ? 1 : -1, gk = out > 0 ? 'gripA' : 'gripB', gw = gripOf(out), grip = gone ? 1 : ease(gk, gw, !s.airborne && gw > (rig[gk] === undefined ? 1 : rig[gk]) ? 0.11 : 0.035)   /* on the water a free hand comes back to the handle unhurried */, two = gone ? 1 : Math.min(1, frontBoth + (1 - Math.abs(sT) * 2.4 > 0 ? 1 - Math.abs(sT) * 2.4 : 0));
       let hand = gone ? add(add(sh, spine, -0.5), cf, 0.15) : add(handle, ba, out * 0.1 * two * (1 - backK * (1 - hard)) * (1 - wrapK));
@@ -495,8 +499,7 @@
         const gk = s.grabK * s.grabK * (3 - 2 * s.grabK); hand = mix(hand, gp, gk); rig.grabGap = len(sub(gp, sh)) - (UPPER + FORE);
       }
       if (!gone && sh === freeSh && handOff > 0.01) hand = mix(hand, add(add(add(sh, pressWay, 0.4), [0, 0, 1], 0.18), cf, -0.22), handOff);
-      const [el, hnd] = solve(sh, hand, UPPER, FORE, [sa[0] * out * 0.6 - spine[0] - cf[0] * (0.3 - 0.8 * fwdEl), sa[1] * out * 0.6 - spine[1] - cf[1] * (0.3 - 0.8 * fwdEl), -spine[2]]);
-      joints[sh === shA ? 'a' : 'b'] = [el, hnd];
+      want[sh === shA ? 'a' : 'b'] = { hand, pole: [sa[0] * out * 0.6 - spine[0] - cf[0] * (0.3 - 0.8 * fwdEl), sa[1] * out * 0.6 - spine[1] - cf[1] * (0.3 - 0.8 * fwdEl), -spine[2]] };
     };
     // Painter's order: whatever is on the far side of the body from the camera goes down first.
     const toCam = (v) => { v = rv(v); return -(v[0] * cam.fx + v[1] * cam.fy + v[2] * (cam.fz || 0)); };               // positive when v points at the camera
@@ -509,6 +512,41 @@
       if (gap > 0) { const m = Math.min(gap, 0.34) * gk, u = unit(d); for (const [v, k] of [[shG, 1], [s.grabArm > 0 ? shB : shA, 0.55], [sho, 0.8], [head, 0.75]]) { v[0] += u[0] * m * k; v[1] += u[1] * m * k; v[2] += u[2] * m * k; } }
     }
     arm(shA); arm(shB);
+    // Curtis, 2026-12-29: "His arms are in many poses are going inside his chest". Measured: with the handle out to one
+    // side the far arm went straight through the top of the chest to reach it, up to 14 cm deep, most of the time.
+    // The trunk is a solid shape (wide across the shoulders, shallow front to back). No part of an arm may be inside
+    // it: a hand is brought out to its surface, an elbow that would cut through goes round the front (or the back,
+    // if the hand is behind him), and when the arm is too stretched to get round, the shoulders turn toward the
+    // handle until it can, the way a rider opens up to a handle held across the body.
+    { const tAx = unit(sub(sho, seat)), SLn = len(sub(sho, seat)), ac0 = unit(sub(shA, shB)), dp0 = unit(cross(tAx, ac0)), frontS = dot(dp0, cf) >= 0 ? 1 : -1;
+      rig.armBack = rig.armBack || {}; for (const key of ['a', 'b']) { const hy = dot(sub(want[key].hand, seat), dp0) * frontS; rig.armBack[key] = rig.armBack[key] ? hy < -0.04 : hy < -0.2; }   // which way round an arm goes does not flip back and forth
+      const fit = phi => { const c = Math.cos(phi), sn = Math.sin(phi), tAc = unit([ac0[0] * c + dp0[0] * sn, ac0[1] * c + dp0[1] * sn, ac0[2] * c + dp0[2] * sn]), tDp = unit(cross(tAx, tAc));
+        const tors = (P, r) => { const d = sub(P, seat), t = dot(d, tAx); if (t < -0.12 || t > SLn + 0.07) return null;
+          const k = clamp01(t / SLn), A = 0.15 + 0.035 * k + r, B = 0.1 + 0.012 * k + r, x = dot(d, tAc), y = dot(d, tDp), q = Math.hypot(x / A, y / B);
+          if (q >= 1) return null; const g = q < 1e-4 ? [0, B * frontS] : [x / q, y / q];
+          return { depth: (1 - q) * B, to: add(add(add(seat, tAx, t), tAc, g[0]), tDp, g[1]) }; };
+        const res = { pen: 0, tAc };
+        for (const key of ['a', 'b']) { const S = add(sho, tAc, key === 'a' ? SHOULDER : -SHOULDER); let hand = want[key].hand; const h0 = tors(hand, 0.05); if (h0) hand = h0.to;
+          const pen = (el, hnd) => { let m = 0; for (const [P, r] of [[hnd, 0.04], [el, 0.045], [mix(el, hnd, 0.5), 0.04], [mix(S, el, 0.75), 0.045], [mix(S, el, 0.45), 0.02]]) { const h = tors(P, r); if (h && h.depth > m) m = h.depth; } return m; };
+          let best = solve(S, hand, UPPER, FORE, want[key].pole), bp = pen(best[0], best[1]);
+          if (bp > 0.004) { const side = rig.armBack[key] ? -frontS : frontS, out = key === 'a' ? 1 : -1;
+            for (const [kd, ku, ko] of [[1, -0.5, 0.3], [1, -0.5, 0], [1, 0, 0], [1, 0.5, 0], [1, -1, 0.6], [0.5, -1, 1]]) { const pl = [0, 1, 2].map(i => tDp[i] * side * kd + tAx[i] * ku + tAc[i] * out * ko), c2 = solve(S, hand, UPPER, FORE, pl), p2 = pen(c2[0], c2[1]); if (p2 < bp - 0.002) { best = c2; bp = p2; if (bp <= 0.004) break; } } }
+          res[key] = best; res.S = res.S || {}; res.S[key] = S; res.pen = Math.max(res.pen, bp); res['p' + key] = bp; }
+        return res; };
+      let r0 = fit(0), phi = 0;
+      if (!p.armsThroughChest && !fallen && !gone && r0.pen > 0.004) {
+        // He turns whichever way clears the arms with the least turning, and does not swap sides for a small gain.
+        const prev = (rig.shTurn || 0) * 57.2958; let bestC = 1e9;
+        for (let deg = -72; deg <= 72; deg += 6) { const r = fit(deg * Math.PI / 180), c = Math.max(r.pen, 0.004) + 0.00015 * Math.abs(deg - prev) + 0.00005 * Math.abs(deg); if (c < bestC) { bestC = c; phi = deg * Math.PI / 180; } }
+      }
+      phi = ease('shTurn', fallen || gone ? 0 : phi, 0.1);
+      const use = p.armsThroughChest || fallen ? null : fit(phi);
+      if (use) { for (let i = 0; i < 3; i++) { shA[i] = use.S.a[i]; shB[i] = use.S.b[i]; } joints.a = use.a; joints.b = use.b; s.armIn = use.pen; }
+      else { joints.a = solve(shA, want.a.hand, UPPER, FORE, want.a.pole); joints.b = solve(shB, want.b.hand, UPPER, FORE, want.b.pole); s.armIn = r0.pen; }
+      { const tAc = unit(sub(shA, shB)), tDp = unit(cross(tAx, tAc)), u = unit(sub(car, handle)); let m = 0;      // how deep the rope runs inside the trunk on its way from the handle, for checks
+        for (let t = 0.06; t <= 0.7; t += 0.04) { const d = sub(add(handle, u, t), seat), z = dot(d, tAx); if (z < -0.1 || z > SLn + 0.05) continue; const k = clamp01(z / SLn), q = Math.hypot(dot(d, tAc) / (0.15 + 0.035 * k), dot(d, tDp) / (0.1 + 0.012 * k)); if (q < 1) m = Math.max(m, (1 - q) * 0.1); }
+        s.ropeIn = gone || wrapK > 0.3 ? 0 : m; }
+    }
     const front = toCam(cf) > 0;                                          // chest faces the camera
     const bar = () => { if (!gone) line(add(handle, ba, 0.14), add(handle, ba, -0.14), 0.045, C.rope); };
     const wrapRope = () => { if (wrapK > 0.3 && !gone) { line(leadPt, wrapVia, 0.03, col); line(wrapVia, handle, 0.03, col); } };   // the turn of rope round the back
