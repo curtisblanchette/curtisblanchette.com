@@ -73,10 +73,10 @@ const DEFAULTS = {
   innerSharpness: 0,         // [G] 0 is a plain straight-ish inside face, 1 makes the inside face as sharp as the outside
   wakeSpread: 1.0,           // [G] 1.0 is the angle worked out from the 2.0 s period; Curtis settled on it at 22.5 mph
   // double up: the boat draws a P, one loop of 270 degrees back across its own wake at 90 degrees (Curtis; crossing angle [S] monstertower.com)
-  dupRadius: 84,             // [G] m, turn radius at the start of the loop
-  dupRadiusEnd: 28,          // [G] m, turn radius as the loop closes. The loop winds in from wide to tight, which is what leaves a long straight run back into the rollers (Curtis: "make a p with a longer straight back into the rollers")
-  dupRun: 0,                 // [G] m, straight run between a first 90 degree turn and a U-turn: the older two-part path, used only if doubleUp starts at phase 0
+  dupAhead: 60,             // [G] m ahead of the boat that the first roller lies at the press: about 7 s before it reaches the rider
+  dupAge: 280,              // [G] m the other boat has travelled since it crossed: old enough for three rollers per set, the same age the boat's own turn used to give
   rollerAmp: [0.5, 0.8, 1.0],  // [G] an old wake crest spreads into a set of three rollers one wavelength apart: their heights as shares of the crest's, outermost first. Riders call the third the steepest [S] alliancewake.com, wakeboardingmag.com
+  rollerGap: [1.25, 1.1],      // [G] gaps between the rollers of a set, in wavelengths, outermost gap first. Wider than one wavelength, and widest on the outside: in an old wake the longer waves have run ahead of the shorter ones (Curtis, on even 6.6 m gaps: "They feel too tight slightly"). Now about 8.2 m and 7.2 m
   dupPeak: 1.0,              // [G] how much two crossing crests pile up beyond the plain sum of their heights; 0 is the plain sum. 1 makes the peak about twice the wake
   dupYawAccel: 0.5,          // [G] rad/s2, how fast the driver winds the wheel on and off
 };
@@ -97,6 +97,7 @@ class Wake {
     const cosN = Math.min(0.95, c / U), sinN = Math.sqrt(1 - cosN * cosN);
     this.tanSpread = p.wakeSpread * cg * sinN / (U - cg * cosN);     // [D] wave group angle: faster boat, narrower wake
     this.lambdaY = this.lambda / sinN;                // wavelength along a sideways cut
+    this.rollOff = [0]; this.rollW = [this.lambdaY]; for (let k = 1; k < this.p.rollerAmp.length; k++) { const g = (this.p.rollerGap[k - 1] || 1) * this.lambdaY; this.rollOff.push(this.rollOff[k - 1] + g); this.rollW.push(g); }   // where each roller of an old set sits inside the crest line, and how wide it is
     this.y0 = 0.3 * b.beam;                           // [G] half width at the transom
     // 1.1 ft at 100 ft for a G23 with 2,850 lb at 21-23 mph [S]; decay with distance^(-1/3) [S];
     // height in proportion to boat weight (linear waves) [D]; slow shrink with speed [G].
@@ -118,8 +119,8 @@ class Wake {
     const A = this.p.rollerAmp, yc = this.crestY(s), L = this.lambdaY, n = Math.abs(y) - yc, top = (1 - this.p.troughShare) * this.height(s);
     let z = z0 * lerp(1, A[0], m);
     for (let k = 1; k < A.length; k++) {
-      const d = n + k * L; if (d <= -L / 2 || d >= L / 2) continue;
-      const c = Math.cos(Math.PI * d / L); z += m * A[k] * top * c * c * smooth(0, L, yc - (k + 0.5) * L);   // no room for it until the wake is wide enough
+      const Wk = this.rollW[k], d = n + this.rollOff[k]; if (d <= -Wk / 2 || d >= Wk / 2) continue;
+      const c = Math.cos(Math.PI * d / Wk); z += m * A[k] * top * c * c * smooth(0, L, yc - this.rollOff[k] - 0.5 * L);   // no room for it until the wake is wide enough
     }
     return z;
   }
@@ -151,7 +152,7 @@ class Wake {
     const curl = Math.exp(-Math.pow((n - 0.5) / 0.7, 2)) * (1 - smooth(4, 15, s));
     // An old roller is smooth again. What shows is the light catching the crest of each roller of the set, so they can be read from a distance.
     const m = smooth(40, 90, s), A = this.p.rollerAmp; let lip = Math.exp(-Math.pow(n / 0.5, 2)) * (1 - this.clean(s)) * (1 - m);
-    if (m > 0) for (let k = 0; k < A.length; k++) { if (yc - (k + 0.5) * this.lambdaY > 0) lip = Math.max(lip, m * 0.5 * A[k] * Math.exp(-Math.pow((n + k * this.lambdaY) / 0.7, 2))); }
+    if (m > 0) for (let k = 0; k < A.length; k++) { if (yc - this.rollOff[k] - 0.5 * this.lambdaY > 0) lip = Math.max(lip, m * 0.5 * A[k] * Math.exp(-Math.pow((n + this.rollOff[k]) / 0.7, 2))); }
     return clamp(Math.max(prop, curl, lip), 0, 1);
   }
 }
@@ -229,6 +230,10 @@ class Track {
       if (i >= N) break;
       pp = p; p = d; pi = i;
     }
+    // A second wake laid across this one (Sim.doubleUp): its stretches near the point join the boat's own, so they add up,
+    // pile at the crossing and are counted as rollers by the same code.
+    const o = this.other;
+    if (o) { const m = o.find(px, py, y0, tan); for (let b = 0; b < m && nb < T_MAXB; b++, nb++) { this.bS[nb] = o.bS[b]; this.bY[nb] = o.bY[b]; this.bHx[nb] = o.bHx[b]; this.bHy[nb] = o.bHy[b]; this.bW[nb] = o.bW[b]; } }
     return nb;
   }
 }
@@ -288,11 +293,11 @@ class Sim {
    * behind the tow point of a boat running straight along x). */
   water(x, y, lead, o, slopes, foam) {
     const w = this.wake, tr = this.track, tT = this.p.towToTransom, U = this.p.boatSpeed, e = 0.02;
-    let wl = 0, gx = 0, gy = 0, zt = 0, fm = 0;
+    let wl = 0, gx = 0, gy = 0, zt = 0, fm = 0, old = 0;
     const nb = tr ? tr.find(x, y, w.y0, w.tanSpread) : 1;
     for (let b = 0; b < nb; b++) {
       const sb = (tr ? tr.bS[b] + lead : lead) - tT, yl = tr ? tr.bY[b] : y, hx = tr ? tr.bHx[b] : 1, hy = tr ? tr.bHy[b] : 0, k = tr ? tr.bW[b] : 1;
-      wl += k * w.z(sb, yl);
+      wl += k * w.z(sb, yl); old = Math.max(old, k * smooth(40, 90, sb));
       if (slopes) {
         const zs = k * (w.z(sb + e, yl) - w.z(sb - e, yl)) / (2 * e), zy = k * (w.z(sb, yl + e) - w.z(sb, yl - e)) / (2 * e);
         gx += -zs * hx - zy * hy; gy += -zs * hy + zy * hx; zt += U * zs;   // further back along the track is older water: the pattern follows the boat
@@ -309,6 +314,7 @@ class Sim {
         zt += U * (this.peakAt(x, y, lead + dl) - this.peakAt(x, y, lead - dl)) / (2 * dl);
       }
     }
+    o.wOld = old;   // how much of the water here is an old wake that has spread into rollers (0 to 1): the rider pumps those, not the boat's own wake
     o.wl = wl; if (slopes) { o.wGx = gx; o.wGy = gy; o.wZt = zt; } if (foam) o.foam = fm;
     return wl;
   }
@@ -335,38 +341,34 @@ class Sim {
   sample(x, y, o) { this.water(x, y, 0, o, false, true); return o; }   // height and foam together, for drawing
   towPoint() { return { x: this.s.cx, y: this.s.cy, z: this.ep.cableHeight }; }
   /* ---- double up ----
-   * What a driver does [S]: turn off the line, run out, then come back round and cross the boat's own wake at 90 degrees.
-   * Here: one continuous turn of 270 degrees, the bowl of a P. Nothing is placed in the water for it.
-   * The old wake is still in the lake where the boat left it (Track), and the boat simply drives back through it.
-   * side: -1 turns left, 1 right; left out, the boat turns to the side the rider is on, so the rider is inside the turn. */
+   * Curtis, 2026-12-31: "Remove the boat turn and just send wake rollers at the rider at 90 when pushing the button".
+   * The boat drives straight on. The press lays a second wake across the lake ahead, at 90 degrees to the boat's line:
+   * the wake of a boat like this one that crossed there a while ago (dupAge metres of travel since), so it has spread
+   * into its sets of three rollers. It is a Track like the boat's own and goes through the same sums, so the rollers
+   * keep travelling, add to the boat's wake and pile up where the crests cross. The boat reaches the first roller about
+   * dupAhead metres on.
+   * side: which way that other boat went, -1 to the left across the bow, 1 to the right; left out, toward the rider's side. */
   doubleUp(side) {
     if (this.plan || this.fallen) return false;
     side = side || (this.rider.ly > 1 ? 1 : -1);
-    this.plan = { side, phase: 2, left: 1.5 * Math.PI, t: 0, state: 'turn', yaw0: this.yaw };   // a P (Curtis: "Drivers draw a p shape"): the straight it was on is the stem, one continuous loop of 270 degrees is the bowl, and it comes back across the stem at 90 degrees
+    const p = this.p, c = Math.cos(this.yaw), sn = Math.sin(this.yaw), hx = -sn * side, hy = c * side;   // across the boat's line
+    const far = p.dupAhead + this.wake.crestY(p.dupAge) + this.wake.rollOff[this.wake.rollOff.length - 1];   // the other boat's line: beyond its nearest roller
+    const gx = this.s.cx + c * far + hx * p.dupAge, gy = this.s.cy + sn * far + hy * p.dupAge;
+    const g = new Track(gx, gy, Math.atan2(hy, hx)); g.hx = hx; g.hy = hy;
+    this.track.other = g;
+    this.plan = { side, dir: 0, phase: 3, left: 0, t: 0, state: 'rollers', yaw0: this.yaw, r: null };
     this.events.push({ type: 'doubleup', side });
     return true;
   }
   drive(dt) {
-    const pl = this.plan, p = this.p; if (!pl) { this.yawRate = 0; return; }
+    const pl = this.plan, p = this.p; this.yawRate = 0; if (!pl) return;
     pl.t += dt;
-    const rNow = pl.phase === 2 ? p.dupRadiusEnd + (p.dupRadius - p.dupRadiusEnd) * clamp(pl.left / (1.5 * Math.PI), 0, 1) : p.dupRadius, wMax = p.boatSpeed / rNow, acc = p.dupYawAccel;
-    if (pl.phase === 0 || pl.phase === 2) {
-      const want = Math.min(wMax, Math.sqrt(2 * acc * Math.max(0, pl.left)) + 0.004);
-      this.yawRate += clamp(want - this.yawRate, -acc * dt, acc * dt);
-      const d = Math.min(pl.left, this.yawRate * dt); this.yaw += pl.side * d; pl.left -= d;
-      if (pl.phase === 2 && pl.left < 0.9) pl.r = this.rollers();   // the boat is coming square to its old wake: the rollers can be counted in
-      if (pl.left <= 1e-6) {
-        this.yawRate = 0;
-        if (pl.phase === 0) { this.yaw = pl.yaw0 + pl.side * Math.PI / 2; pl.phase = 1; pl.left = p.dupRun; }
-        else { this.yaw = pl.yaw0 + pl.side * 1.5 * Math.PI; pl.phase = 3; pl.state = 'rollers'; pl.t = 0; }
-      }
-    } else if (pl.phase === 1) {
-      pl.left -= p.boatSpeed * dt; if (pl.left <= 0) { pl.phase = 2; pl.left = Math.PI; }
-    } else {
-      // Back on a straight line across the old wake. Over once both old crests are behind the rider.
-      const r = this.rollers(); pl.r = r;
-      if (pl.t > 45 || (pl.t > 3 && (!r || r.d[r.d.length - 1] < -12))) this.plan = null;
-    }
+    // the other boat keeps going, so its wake keeps ageing and its rollers keep spreading,
+    // until it nears the age where the Track lets old waves fade: the far set must still be there when the rider gets to it
+    const g = this.track.other; if (g && pl.t * p.boatSpeed < 0.84 * g.span - p.dupAge) { const k = g.n - 1, d = p.boatSpeed * dt; g.advance(g.X[k] + g.hx * d, g.Y[k] + g.hy * d, Math.atan2(g.hy, g.hx), 0); }
+    // Over once both sets of rollers are behind the rider.
+    const r = this.rollers(); pl.r = r;
+    if (pl.t > 60 || (pl.t > 3 && (!r || r.d[r.d.length - 1] < -12))) { this.plan = null; this.endT = 0; }
   }
   /* true when the rider is on one of the old wake's rollers (within 3 m of its crest) */
   onRoller() { const r = this.plan && this.plan.state === 'rollers' && this.rollers(); return !!r && r.d.some(v => Math.abs(v) < 3); }
@@ -383,8 +385,8 @@ class Sim {
       if (best && sb >= best.s) continue;
       const cg = w.tanSpread * this.p.boatSpeed, v = Math.max(3, s.vx * c + s.vy * sn), H = w.height(sb) * tr.bW[b], d = [], t = [], h = [];
       // the near set comes toward the rider outermost roller first; the far set is caught up from behind, innermost first
-      for (let k = 0; k < A.length; k++) { d.push(-yc + k * L - yl); t.push(d[k] / (v + cg)); h.push(H * A[k]); }
-      for (let k = A.length - 1; k >= 0; k--) { const q = yc - k * L - yl; d.push(q); t.push(q / Math.max(1, v - cg)); h.push(H * A[k]); }
+      for (let k = 0; k < A.length; k++) { d.push(-yc + w.rollOff[k] - yl); t.push(d[k] / (v + cg)); h.push(H * A[k]); }
+      for (let k = A.length - 1; k >= 0; k--) { const q = yc - w.rollOff[k] - yl; d.push(q); t.push(q / Math.max(1, v - cg)); h.push(H * A[k]); }
       best = { d, t, h, s: sb, n: A.length, lx: -this.rider.lx };
     }
     return best;
@@ -419,7 +421,8 @@ class Sim {
     const wasAir = s.airborne, wasFallen = !!s.fallen, jumps = s.jumps;
     this.drive(dt); s.towYaw = this.yaw;                 // the driver: straight on, or the turns of a double up
     E.step(s, i, ep, dt);
-    this.track.advance(s.cx, s.cy, this.yaw, this.yawRate / p.boatSpeed * (this.plan ? this.plan.side : 0));
+    this.track.advance(s.cx, s.cy, this.yaw, 0);
+    if (!this.plan && this.track.other) { this.endT = (this.endT || 0) + dt; if (this.endT > 6) this.track.other = null; }   // the crossing wake is left in the lake a little longer, then is far behind and forgotten
     this.t += dt; this.sync();
     const r = this.rider, o = this.out;
     if (o.tension > this.peakTension) this.peakTension = o.tension;

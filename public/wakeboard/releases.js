@@ -11,6 +11,13 @@
  *   - Numbers: 0.MINOR.PATCH. New things to ride or do raise MINOR; a release of fixes only raises PATCH.
  */
 self.WakeReleases = [
+  { version: '0.6.1', date: '2026-12-31',
+    features: [],
+    fixes: [
+      'Double up: the rollers are spaced a little wider, with the widest gap on the outside, so there is more room between them.',
+      'Double up: the boat no longer turns. Press Double up and it keeps driving straight while a set of rollers comes across the lake at 90 degrees to its wake. They reach you a few seconds after the press and stack up on the wake as before.',
+      'Cutting in toward the boat or the cable: letting the stick off for a moment no longer throws away the edge you have built. Short pushes to hold your spot now add up, so the cut that follows starts deeper.'
+    ] },
   { version: '0.6.0', date: '2026-12-31',
     features: [
       'Park editor: open it from the menu to lay out the cable park from above. Add spines, kickers, rails, pipes and pools, drag them into place, turn them, then ride your park. Your park is kept on your device.',

@@ -51,7 +51,7 @@
     // 0 and 1 force one or the other everywhere (the two separate models from before the merge), for comparison.
     edgeModel: 2,
     cutInSide: 0.08,      //       [G] how far off to the side the tow point must be (sine of the angle) before turning toward it counts fully as cutting in
-    edgeBite0: 0.6, edgeBuild: 2.0, // [G] cutting in: share of full lean reached at once, then seconds to build the rest
+    edgeBite0: 0.6, edgeBuild: 2.0, edgeKeep: 1.5, // [G] cutting in: share of full lean reached at once, then seconds to build the rest
     turnRate: 4.5,        // 1/s   [G] cutting in: how fast the board swings to a new heading
     maxHeading: 42, headingLead: 6, headingLimit: 52, // deg [G] cutting in: heading turned in to at once, lead over the travel direction, and the most across
     leanGrip: 0.85,       //       [G] cutting in: scales the push from lean
@@ -958,11 +958,24 @@
     if (cw > 0 && !s.onFeature) {
       // Progressive edge: the lean bites quickly to edgeBite0 of full, then builds over edgeBuild seconds while
       // it is held, so the pull builds with it. Letting off is quick.
+      // Curtis, 2026-12-31: "It feels like the edge is being restricted or aided", worst on the double up approach; and
+      // "These things are helping the ride outside of double ups". The build stays. What it no longer does is start
+      // again from the first bite after a brief let-off: holding a spot with short pushes he never got past 60% of his
+      // edge, and the cut that mattered began from there. What he has built on this side he keeps for edgeKeep
+      // seconds off the stick, then it fades over a second. Changing edge, or leaving the water, starts fresh.
+      { const sg = Math.sign(edgeTarget), fullK = p.edgeMax * DEG, held = !s.airborne && sg !== 0 && sg === (s.buildSide || 0);
+        if (sg !== 0 && sg !== (s.buildSide || 0)) { s.buildSide = sg; s.buildKeep = 0; }
+        if (s.airborne || !(p.edgeKeep > 0)) s.buildKeep = 0;
+        else if (held && cw < 0.95) { /* not yet leaning on the rope: nothing built, nothing lost */ }
+        else if (held) s.buildKeep = Math.max(s.buildKeep || 0, Math.min(1, (Math.abs(s.edge) / fullK - p.edgeBite0) / (1 - p.edgeBite0)) * Math.min(1, Math.abs(edgeTarget) / fullK));
+        else { s.buildOff = (held ? 0 : (s.buildOff || 0) + dt); if (s.buildOff > p.edgeKeep) s.buildKeep = Math.max(0, (s.buildKeep || 0) - dt); }
+        if (held) s.buildOff = 0; }
+      const bite0 = p.edgeBite0 + (1 - p.edgeBite0) * Math.max(0, s.buildKeep || 0);
       const wet1 = !s.airborne, full = p.edgeMax * DEG, goal = edgeTarget, quick = s.edge + (goal - s.edge) * Math.min(1, dt * (wet1 ? 6 : 3));
-      const deeper = wet1 && goal * s.edge >= 0 && Math.abs(goal) > Math.abs(s.edge) && Math.abs(s.edge) >= p.edgeBite0 * full;
+      const deeper = wet1 && goal * s.edge >= 0 && Math.abs(goal) > Math.abs(s.edge) && Math.abs(s.edge) >= (s.buildKeep > 0 ? bite0 * full - 0.01 : p.edgeBite0 * full);
       let e1 = s.edge;
       if (deeper) e1 += Math.sign(goal) * Math.min((1 - p.edgeBite0) * full / p.edgeBuild * dt, Math.abs(goal - s.edge));
-      else e1 = Math.abs(quick) > Math.abs(goal) || goal * s.edge < 0 || Math.abs(quick) <= p.edgeBite0 * full || !wet1 ? quick : Math.sign(goal) * Math.min(Math.abs(quick), Math.max(Math.abs(s.edge), p.edgeBite0 * full));
+      else e1 = Math.abs(quick) > Math.abs(goal) || goal * s.edge < 0 || Math.abs(quick) <= bite0 * full || !wet1 ? quick : Math.sign(goal) * Math.min(Math.abs(quick), Math.max(Math.abs(s.edge), bite0 * full));
       s.edge = edge0 + (e1 - edge0) * cw;
     } else s.edge = edge0;
     // Ollie, like on a skateboard: crouching puts the weight over the back foot and the nose comes up a little.
