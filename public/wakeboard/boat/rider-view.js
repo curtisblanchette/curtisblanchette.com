@@ -198,7 +198,8 @@
     const tkWant = s.fallen ? 0 : Math.max(s.tuck || 0, 0.85 * crab, 0.6 * (s.flipTuck || 0), (s.grabTilt === undefined ? 0.9 : 0.25) * (s.grabK || 0)) * (1 - openUp);
     rig.tk = s.fallen || rig.tk === undefined ? tkWant : rig.tk + (tkWant - rig.tk) * (1 - Math.exp(-dtL / 0.07));
     const tk = rig.tk;        // tucked in the air: the board comes up under the hips, knees to the chest
-    const L = (s.z - s.zb) * (1 - 0.42 * tk), lean = s.fallen ? 1.1 : s.edge * 0.85 * (1 - 0.85 * (s.onFeature === 2 ? s.grip || 0 : 0)) * (1 - 0.6 * (s.sqUp || 0)), sl = Math.sin(lean), cl = Math.cos(lean);
+    const toeKnee = s.fallen || s.airborne || s.onFeature ? 0 : (rig.toe || 0) * (p.toeKnee === undefined ? 0.16 : p.toeKnee);   // his toeside photos: knees bent over the toes, not stood tall (drawn only: the hips sit lower)
+    const L = (s.z - s.zb) * (1 - 0.42 * tk) * (1 - toeKnee), lean = s.fallen ? 1.1 : s.edge * 0.85 * (1 - 0.85 * (s.onFeature === 2 ? s.grip || 0 : 0)) * (1 - 0.6 * (s.sqUp || 0)), sl = Math.sin(lean), cl = Math.cos(lean);
     // The lean and the low edge follow the direction of travel, not the way the board points, so riding
     // switch after a 180 still leans and edges to the side you steer.
     const rt0 = [-Math.sin(s.yaw), Math.cos(s.yaw), 0], flip = Math.cos(s.spin || 0);
@@ -376,7 +377,7 @@
     const gone = fallen && (s.fallen === 'Handle ripped away' || s.fallTime > 0.15);
     // Handle: out along the rope at arm's length, lower and closer in a crouch, at the lead hip on a toeside. Never
     // further than straight arms can hold it, never inside the chest.
-    let handle, cT = 1, sT = 0, spinAct = 0, backK = 0, backS = 1, hard = 0, wrapK = 0, blindK = 0, leadPt = null, wrapVia = null;
+    let handle, cT = 1, sT = 0, spinAct = 0, backK = 0, backS = 1, hard = 0, wrapK = 0, blindK = 0, leadPt = null, wrapVia = null, shW = null, chestT = null;
     const DEGV = Math.PI / 180, uhn = Math.hypot(u[0], u[1]) || 1, uh = [u[0] / uhn, u[1] / uhn, 0];   // the way to the cable, level
     if (gone) handle = add(car, [-1, 0, -1.2], Math.min(p.ropeLength, 4 + s.fallTime * 6));
     else {
@@ -394,18 +395,28 @@
       // held at the hip nearest the rope, beside the body, so the rope runs past that hip and nothing goes through the
       // trunk. The bar lies front to back there in the near hand; the far hand cannot reach it without going through the
       // body, so it lets go and hangs by the thigh.
-      backK = ease('back', clamp01((-cT - 0.1) / 0.4) * (1 - spinAct), 0.1); backS = ease('backS', Math.max(-1, Math.min(1, sT * 4 + 1.3)), 0.1);
+      backK = ease('back', clamp01((-cT - 0.1) / 0.4) * (1 - spinAct), 0.1); backS = ease('backS', Math.max(-1, Math.min(1, sT * 4 + 1.3 * Math.max(-1, Math.min(1, (sa[0] * fwd[0] + sa[1] * fwd[1]) * 3)))), 0.1);   // Curtis, 2026-12-31: "He's still winding up his shoulders counter clockwise and passing the line through his hip". With the rope square off his back this always picked the same shoulder, which is the leading one riding regular but the trailing one riding switch: switch, his chest turned back toward the camera and the rope ran through him. It now picks the shoulder that leads the way he is going.
       // Holding a hard toe edge there, the handle is tucked into the front of that hip with both hands: the shoulders
       // turn so the far one comes forward and its arm reaches across in front of the belly. Flat or on a light edge
       // the far hand can come off.
       hard = clamp01((toe - 0.55) / 0.35);
-      if (backK > 0) handle = mix(handle, add(add(add(seat, spine, 0.1 + (p.toeTuckOld ? 0.02 : -0.08) * hard), sa, backS * (0.25 + (p.toeTuckOld ? -0.05 : -0.01) * hard)), cf, 0.03 + (p.toeTuckOld ? 0.1 : 0.09) * hard), backK);   // Curtis, later the same day: "On a hard toe edge the riders handle and hands end up in his lower back": it had been put beside and just behind the hip. It is at the front of the lead hip, low   // Curtis, 2026-12-30: "Review the hard toeside edge. His arms look stupid": the handle was held out in front of the belly with the rope coming from behind him, so the rope ran through his body. Tucked it sits at the side of the lead hip, where the rope clears his back
+      // Curtis, 2026-12-31: "His shoulders are all pronated forward. Keep his elbows down by his sides. That is physically
+      // impossible shoulder rotation". Both hands were being sent out to the lead hip while the chest stayed side on, so the
+      // rear arm had to roll in across the front. Now the chest itself turns toward the lead side (the way he is going) and
+      // the handle is held straight out in front of that turned chest at the bottom of the ribs: upper arms hang down the
+      // sides, elbows by the ribs, forearms forward to the bar. The rope still leaves past the lead hip.
+      const twN = (p.toeTwist === undefined ? 0.95 : p.toeTwist) * (0.5 + 0.5 * hard), sgnB = Math.max(-1, Math.min(1, backS * 3));
+      chestT = [cf[0] * Math.cos(twN) + sa[0] * sgnB * Math.sin(twN), cf[1] * Math.cos(twN) + sa[1] * sgnB * Math.sin(twN), 0];
+      { const d = chestT[0] * spine[0] + chestT[1] * spine[1]; chestT = unit([chestT[0] - spine[0] * d, chestT[1] - spine[1] * d, -spine[2] * d]); }   // square to his own leaned spine, not to the water
+      if (backK > 0) handle = mix(handle, p.toeTuckOld ? add(add(add(seat, spine, 0.1 + 0.02 * hard), sa, backS * (0.25 - 0.05 * hard)), cf, 0.03 + 0.1 * hard)
+        : add(add(seat, spine, p.toeUp === undefined ? 0.15 : p.toeUp), chestT, p.toeReach === undefined ? 0.25 : p.toeReach), backK);   /* 2026-12-31, his two boat stills: from the chase camera the handle still sat on his backside with both arms down to it. It is held well in front of the lead hip at hip-bone height, on a light edge too */   // Curtis, later the same day: "On a hard toe edge the riders handle and hands end up in his lower back": it had been put beside and just behind the hip. It is at the front of the lead hip, low   // Curtis, 2026-12-30: "Review the hard toeside edge. His arms look stupid": the handle was held out in front of the belly with the rope coming from behind him, so the rope ran through his body. Tucked it sits at the side of the lead hip, where the rope clears his back
       // Or the same hard edge is held wrapped: the handle in the small of the back towards the far hip, in the far
       // hand, with the near hand off. Which of the two is picked once as the hard edge starts and kept until it ends.
       // THE ONE PLACE THAT CHOOSES: a wrap control only has to set s.wrapHold (true or false); until there is one it is random.
       const hardBack = clamp01((-cT - 0.1) / 0.4) > 0.5 && leanSide > 0.3 && !fallen;
       rig.wrapPick = !!s.wrapHold;   // Curtis, 2026-12-30: not random. The engine switches s.wrapHold when the edge is let off briefly on the cut
       if (hardBack) s.toeBackT = s.time;
+      if (hardBack && s.blind && !s.airborne && hard > 0.5) s.wrapHold = true;   // a hard toe edge straight from a blind landing is the wrapped hold, for that cut
       rig.hardBack = hardBack;
       const wrapRaw = ease('wrapK', rig.wrapPick ? 1 : 0, 0.12) * backK * hard;
       // Curtis: holding the crouch while wrapped keeps the wrap on through the cut that follows. It lets go once the
@@ -423,7 +434,8 @@
       if (s.blind && !s.airborne && (wrapK > 0.6 || cT > 0.45 || heel > 0.7)) s.blind = false;   // the wrap has taken it over, or he has turned to face the rope
       blindK = ease('blindK', s.blind && !fallen ? 1 : 0, s.blind ? 0.1 : 0.16) * (1 - wrapK);
       if (wrapK + blindK > 0) handle = mix(handle, add(add(add(seat, spine, 0.14), cf, -0.14), sa, -backS * 0.18), Math.min(1, wrapK + blindK));
-      const tw = 0.6 * backK * hard * (1 - wrapK) * (1 - blindK), twc = Math.cos(tw), tws = Math.sin(tw) * Math.max(-1, Math.min(1, backS * 3)), shW = [sa[0] * twc - cf[0] * tws, sa[1] * twc - cf[1] * tws, 0];
+      const tw = (p.toeTuckOld ? 0.6 * hard : twN) * backK * (1 - wrapK) * (1 - blindK),   /* his three photos of real toeside riding: the chest is turned toward the way he is going, both hands in front at the waist, elbows bent */ twc = Math.cos(tw), tws = Math.sin(tw) * Math.max(-1, Math.min(1, backS * 3)); shW = [sa[0] * twc - cf[0] * tws, sa[1] * twc - cf[1] * tws, 0];
+      if (tw > 0.01 && !p.toeTuckOld) { const d = shW[0] * spine[0] + shW[1] * spine[1]; shW = unit([shW[0] - spine[0] * d, shW[1] - spine[1] * d, -spine[2] * d]); }   // the chest turns about his own leaned spine, so the shoulder line stays square to it
       shA = add(sho, shW, SHOULDER); shB = add(sho, shW, -SHOULDER);
       const round = spinAct * clamp01((0.8 - cT) / 0.5);
       const behind = ease('behind', round, 0.06);
@@ -460,6 +472,7 @@
         const d = sub(hub, sho), dn = len(d), reach = (UPPER + FORE - 0.02) + (p.hubReach || (s.flipPerp ? 0.3 : 0));   // beside the hip it is held in the near hand, which reaches further than the middle of the shoulders does if (dn > reach) hub = add(sho, unit(d), reach);
         handle = mix(handle, hub, k); wrapK *= 1 - k;
       } }
+    if (handle && chestT && !gone && !p.toeTuckOld) { const k = backK * clamp01(toe / 0.5) * (1 - wrapK) * (1 - blindK) * (1 - spinAct); if (k > 0) handle = mix(handle, add(add(seat, spine, p.toeUp === undefined ? 0.15 : p.toeUp), chestT, p.toeReach === undefined ? 0.25 : p.toeReach), k); }   // the toeside hold is exactly in front of the turned chest (the reach limits above had pushed it up and to one side, which sent one elbow forward and up)
     if (handle && p.dbgHandle) { const dh = sub(handle, seat), dt = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; s.dbgH = { f: dt(dh, cf), sd: dt(dh, sa), up: dt(dh, spine), backK, backS, hard, wrapK, blindK, toe, cT, sT, spinAct }; }
     s.wrapNow = wrapK > 0.5;   // told to the engine only so a trick thrown from a wrap can be named as one
     const col = tensionColor(s.tension), ropeFrom = wrapK > 0 && leadPt ? mix(handle, leadPt, wrapK) : handle;   // wrapped, the line to the cable leaves from the lead hand
@@ -488,7 +501,14 @@
     // once the rope is in front again. Nothing is pressed for this: it follows from where the rope is.
     const frontBoth = 1 - spinAct * (1 - clamp01((cT - 0.25) / 0.45));
     const gripOf = out => Math.max(frontBoth, clamp01(0.5 + out * sT * 2.4));
-    const bk = backK * (1 - wrapK) * (1 - blindK), ba = unit([sa[0] * (1 - bk) - cf[0] * backS * bk, sa[1] * (1 - bk) - cf[1] * backS * bk, 0]);   // the way the bar lies, lead hand's end first
+    const bk = backK * (1 - wrapK) * (1 - blindK), ba0 = unit([sa[0] * (1 - bk) - cf[0] * backS * bk, sa[1] * (1 - bk) - cf[1] * backS * bk, 0]),
+          bodyLine = unit(sub(sho, bc)), barK = p.barLevel || fallen ? 0 : bk * clamp01(toe / 0.5),
+          // His three photos of real toeside riding (2026-12-31, "No it's not matching the ref photos"): the bar lies
+          // across the front of the stomach at the lead hip, square to his body line so it tilts as he leans, with the
+          // end toward the way he is going a little lower. Not level with the water, not along his body, not end-on.
+          baX = (() => { const sw = shW || sa, dp = (p.toeBarDrop === undefined ? 15 : p.toeBarDrop) * Math.PI / 180 * backS, a = [sw[0], sw[1], 0],   /* riding switch the bar used to be turned end for end, which crossed his hands and threw the elbows up; each hand keeps its own end and only the slant changes side */ d = a[0] * bodyLine[0] + a[1] * bodyLine[1], q = unit([a[0] - bodyLine[0] * d, a[1] - bodyLine[1] * d, -bodyLine[2] * d]);
+            return unit([q[0] * Math.cos(dp) - bodyLine[0] * Math.sin(dp), q[1] * Math.cos(dp) - bodyLine[1] * Math.sin(dp), q[2] * Math.cos(dp) - bodyLine[2] * Math.sin(dp)]); })(),
+          ba = unit([ba0[0] * (1 - barK) + baX[0] * barK, ba0[1] * (1 - barK) + baX[1] * barK, ba0[2] * (1 - barK) + baX[2] * barK]);   // the way the bar lies, lead hand's end first
     const want = {};
     const arm = sh => {
       const out = sh === shA ? 1 : -1, gk = out > 0 ? 'gripA' : 'gripB', gw = gripOf(out), grip = gone ? 1 : ease(gk, gw, !s.airborne && gw > (rig[gk] === undefined ? 1 : rig[gk]) ? 0.11 : 0.035)   /* on the water a free hand comes back to the handle unhurried */, two = gone ? 1 : Math.min(1, frontBoth + (1 - Math.abs(sT) * 2.4 > 0 ? 1 - Math.abs(sT) * 2.4 : 0));
@@ -505,7 +525,9 @@
         const gk = s.grabK * s.grabK * (3 - 2 * s.grabK); hand = mix(hand, gp, gk); rig.grabGap = len(sub(gp, sh)) - (UPPER + FORE);
       }
       if (!gone && sh === freeSh && handOff > 0.01) hand = mix(hand, add(add(add(sh, pressWay, 0.4), [0, 0, 1], 0.18), cf, -0.22), handOff);
-      want[sh === shA ? 'a' : 'b'] = { hand, pole: [sa[0] * out * 0.6 - spine[0] - cf[0] * (0.3 - 0.8 * fwdEl), sa[1] * out * 0.6 - spine[1] - cf[1] * (0.3 - 0.8 * fwdEl), -spine[2]] };
+      const elK = p.toeTuckOld || gone ? 0 : backK * clamp01(toe / 0.5) * (1 - wrapK) * (1 - blindK), fe = p.toeTuckOld ? fwdEl : 0, po = 0.6 - 0.3 * elK; rig.elKv = elK;   // Curtis, 2026-12-31: "Elbows down": on the toeside hold both elbows hang down close to his sides, not winged out or up
+      { const sw = shW || sa, cT2 = chestT || cf, ct = [cf[0] * (1 - elK) + cT2[0] * elK, cf[1] * (1 - elK) + cT2[1] * elK, (cT2[2] || 0) * elK], bk2 = 0.3 - 0.8 * fe + 0.25 * elK;   // elbows: down, a little out and back, in the turned chest's own frame
+        want[sh === shA ? 'a' : 'b'] = { hand, pole: [sw[0] * out * po - spine[0] * (1 + 0.6 * elK) - ct[0] * bk2, sw[1] * out * po - spine[1] * (1 + 0.6 * elK) - ct[1] * bk2, -spine[2] * (1 + 0.6 * elK) - ct[2] * bk2] }; }
     };
     // Painter's order: whatever is on the far side of the body from the camera goes down first.
     const toCam = (v) => { v = rv(v); return -(v[0] * cam.fx + v[1] * cam.fy + v[2] * (cam.fz || 0)); };               // positive when v points at the camera
@@ -536,7 +558,7 @@
           const pen = (el, hnd) => { let m = 0; for (const [P, r] of [[hnd, 0.04], [el, 0.045], [mix(el, hnd, 0.5), 0.04], [mix(S, el, 0.75), 0.045], [mix(S, el, 0.45), 0.02]]) { const h = tors(P, r); if (h && h.depth > m) m = h.depth; } return m; };
           let best = solve(S, hand, UPPER, FORE, want[key].pole), bp = pen(best[0], best[1]);
           if (bp > 0.004) { const side = rig.armBack[key] ? -frontS : frontS, out = key === 'a' ? 1 : -1;
-            for (const [kd, ku, ko] of [[1, -0.5, 0.3], [1, -0.5, 0], [1, 0, 0], [1, 0.5, 0], [1, -1, 0.6], [0.5, -1, 1]]) { const pl = [0, 1, 2].map(i => tDp[i] * side * kd + tAx[i] * ku + tAc[i] * out * ko), c2 = solve(S, hand, UPPER, FORE, pl), p2 = pen(c2[0], c2[1]); if (p2 < bp - 0.002) { best = c2; bp = p2; if (bp <= 0.004) break; } } }
+            for (const [kd, ku, ko, ab] of (p.toeElAlt !== false && rig.elKv > 0.5 ? [[-0.3, -1, 0.35, 1], [-0.15, -1, 0.5, 1], [0, -1, 0.7, 1], [-0.6, -1, 0.5, 1]] : []).concat([[1, -0.5, 0.3], [1, -0.5, 0], [1, 0, 0], [1, 0.5, 0], [1, -1, 0.6], [0.5, -1, 1]])) { const pl = [0, 1, 2].map(i => tDp[i] * (ab ? frontS : side) * kd + tAx[i] * ku + tAc[i] * out * ko),   /* toeside hold: first try the elbow down beside the ribs, a little out and back */ c2 = solve(S, hand, UPPER, FORE, pl), p2 = pen(c2[0], c2[1]); if (p2 < bp - 0.002) { best = c2; bp = p2; if (bp <= 0.004) break; } } }
           res[key] = best; res.S = res.S || {}; res.S[key] = S; res.pen = Math.max(res.pen, bp); res['p' + key] = bp; }
         return res; };
       let r0 = fit(0), phi = 0;
@@ -549,6 +571,8 @@
       const use = p.armsThroughChest || fallen ? null : fit(phi);
       if (use) { for (let i = 0; i < 3; i++) { shA[i] = use.S.a[i]; shB[i] = use.S.b[i]; } joints.a = use.a; joints.b = use.b; s.armIn = use.pen; }
       else { joints.a = solve(shA, want.a.hand, UPPER, FORE, want.a.pole); joints.b = solve(shB, want.b.hand, UPPER, FORE, want.b.pole); s.armIn = r0.pen; }
+      if (p.dbgHandle && s.dbgH && joints.a && joints.b) { const dt3 = (v, w) => v[0]*w[0]+v[1]*w[1]+v[2]*w[2], rel = q => [dt3(sub(q, seat), cf), dt3(sub(q, seat), sa), dt3(sub(q, seat), spine)]; { const up = unit(sub(sho, seat)), ax = unit(sub(shA, shB)), fw = unit(cross(ax, up)), fr2 = (dt3(fw, cf) < 0 && Math.abs(dt3(fw, cf)) > 0.2) ? [-fw[0], -fw[1], -fw[2]] : fw, q = (S, J, o) => J.map(P => [dt3(sub(P, S), fr2), dt3(sub(P, S), ax) * o, -dt3(sub(P, S), up)].map(v => Math.round(v * 100))); s.dbgH.armA = q(shA, joints.a, 1); s.dbgH.armB = q(shB, joints.b, -1); s.dbgH.hnd = q(sho, [handle, want.a.hand, want.b.hand], 1); s.dbgH.fwcf = dt3(fw, cf); }
+      s.dbgH.A = joints.a.map(rel); s.dbgH.B = joints.b.map(rel); s.dbgH.shTurn = rig.shTurn; s.dbgH.heel = heel; s.dbgH.barTilt = Math.asin(Math.max(-1, Math.min(1, ba[2]))) * 57.3; s.dbgH.lean = Math.acos(Math.max(-1, Math.min(1, bodyLine[2]))) * 57.3; }
       { const tAc = unit(sub(shA, shB)), tDp = unit(cross(tAx, tAc)), u = unit(sub(car, handle)); let m = 0;      // how deep the rope runs inside the trunk on its way from the handle, for checks
         for (let t = 0.06; t <= 0.7; t += 0.04) { const d = sub(add(handle, u, t), seat), z = dot(d, tAx); if (z < -0.1 || z > SLn + 0.05) continue; const k = clamp01(z / SLn), q = Math.hypot(dot(d, tAc) / (0.15 + 0.035 * k), dot(d, tDp) / (0.1 + 0.012 * k)); if (q < 1) m = Math.max(m, (1 - q) * 0.1); }
         s.ropeIn = gone || wrapK > 0.3 ? 0 : m; }

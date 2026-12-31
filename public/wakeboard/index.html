@@ -2,9 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.svg">
+<!-- Added to a phone's home screen the game opens with no browser bars at all. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wake Proto">
+<meta name="theme-color" content="#082029">
 <title>Wake Proto</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -14,13 +20,15 @@ html{background:var(--wg-bg)}
 body{margin:0;background:var(--wg-bg)}
 #wg-shell{display:block}
 #wg-mode:empty{min-height:60vh}
+/* The page runs to every edge of the screen. Outside full screen play, its text steps in clear of a camera cutout. */
+#wg-mode{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 </style>
 </head>
 <body>
 <div id="wg-shell"></div>
 <div id="wg-mode"></div>
-<script src="releases.js?v=dad26007"></script>
-<script src="tricks.js?v=dad26007"></script>
-<script src="shell.js?v=dad26007"></script>
+<script src="releases.js?v=66523d9b"></script>
+<script src="tricks.js?v=66523d9b"></script>
+<script src="shell.js?v=66523d9b"></script>
 </body>
 </html>

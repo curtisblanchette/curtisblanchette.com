@@ -11,13 +11,25 @@
  *   - Numbers: 0.MINOR.PATCH. New things to ride or do raise MINOR; a release of fixes only raises PATCH.
  */
 self.WakeReleases = [
+  { version: '0.5.0', date: '2026-12-30',
+    features: [
+      'Phone held sideways: the view now runs to every edge of the screen, under the camera cutout and home bar, with the sticks and readouts kept clear of them. Add the game to your home screen and it opens with no browser bars at all.',
+      'Rails: in a 50-50 or a boardslide, push the left stick left or right and the rider pulls a spin off the handle. It needs a tight line. Stick up or back puts his weight over the nose or the tail, in a boardslide too.'
+    ],
+    fixes: [
+      'Boat: the tow line stretches like a real Dyneema wakeboard line now. It was giving about half as much again under a hard cut and a pop.',
+      'Double up: the boat draws a P again, with a wider loop that winds in, so it runs straight for much longer before the first rollers reach you. There is time to get out wide and set up your cut.',
+      'On a toeside edge his chest turns the way he is going and the handle sits in front of it, with both elbows down by his sides.',
+      'Riding switch on a toeside edge, he no longer twists his shoulders back toward the camera with the line running through his hip.'
+    ] },
   { version: '0.4.0', date: '2026-12-30',
     features: [
       'Wrap control: on a hard toeside cut, let the edge off for a moment and set it again to switch between the tucked hold and the wrapped hold. It is no longer random.',
       'Blind landings: a backside spin that lands a half turn round is ridden away with the handle behind the back in the rear hand.'
     ],
     fixes: [
-      'On a hard toeside edge the handle is held low at the front of the lead hip, not round by the lower back.',
+      'On a toeside edge both hands hold the handle in front of the lead hip at the waist, elbows bent and chest turned the way he is going. It no longer sits behind him.',
+      'The wrapped hold no longer sticks on: it lasts for the toeside cut you switched it on in, and easing your thumb off part way does not switch it.',
       'Double up: the boat turns away, runs straight, then makes a U-turn back across its wake, so it is running straight for a few seconds before the first rollers reach you.',
       'Double up: the rider soaks up the rollers with his legs only. The whole-body pump is gone, so riding the first two rollers and timing the third is back in your hands.'
     ] },

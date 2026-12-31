@@ -25,6 +25,7 @@ try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 const hot = self.claude && self.claude.hot;
 if (hot && hot.data && hot.data.p) saved = hot.data.p;
 const kept = {}; for (const k of KEEP) if (saved && saved[k] !== undefined) kept[k] = saved[k];
+if (kept.ropeEA === 120000) delete kept.ropeEA;   // the old default line, which stretched more than a real one: a saved copy of it gives way to the new default
 const sim = new C.Sim(kept);
 const p = sim.p;
 if (!C.BOATS[p.boat]) p.boat = 'g23';
@@ -274,8 +275,9 @@ const tensionColor = t => { const k = Math.min(1, t / sim.ep.gripLimit); return 
 function text(s, x, y, size, col, align, w) { g.font = `${w || 600} ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.textAlign = align || 'left'; g.fillStyle = col || HC.paper; g.fillText(s, x, y); }
 const ft = m => (m / FT).toFixed(1) + ' ft';
 function hud(now) {
-  const big = cv.width / Math.max(1, cv.clientWidth), W = cv.width / big, H = cv.height / big;
-  g.save(); g.scale(big, big);
+  // Full screen on a phone the view runs under the camera cutout and home bar; the readouts step in clear of them.
+  const big = cv.width / Math.max(1, cv.clientWidth), sf = pad.full && pad.safe || { l: 0, r: 0, t: 0, b: 0 }, W = cv.width / big - sf.l - sf.r, H = cv.height / big - sf.t - sf.b;
+  g.save(); g.scale(big, big); g.translate(sf.l, sf.t);
   const s = sim.s, ep = sim.ep, o = sim.out, small = W < 560, hp = small ? 8 : 14, u = small ? 0.8 : 1, PANEL = 'rgba(8,32,41,.46)', full = pad.full;
   const loading = sim.onWater && !sim.fallen && (keys.P || pad.hold || (pilot && sim.rider.legRest < p.legStand - 0.05));
   // Line tension: number, bar to the grip limit, and the last eight seconds.
