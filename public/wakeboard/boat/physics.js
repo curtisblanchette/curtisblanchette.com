@@ -153,6 +153,7 @@
     lineHold: 3,        // 1/s   [G] how fast the line-up assist leans in against the rope to hold a feature's centre line
     ropeBrace: 1.15,         // 0..1  [G] share of the rope's sideways pull the rider leans against without being asked, on a rail
     minHang: 0.3,       // m     [G] how far the hips can hang off the centre of even the thinnest rail while leaning on the rope
+    railStickSpin: true, railStickAt: 0.3,   // [G] on a rail left and right on the stick pull a spin off the tight line, up and down press the nose or tail; - how far out the stick has to be
     railSpinPull: 11, railSpinDrag: 1.1, spinTaut: 120, spinSlack: 15,   // rad/s2 at a tight line; 1/s fade with nothing held; N of line tension for a full pull and for none
     minReach: 0.18,       // m     [G] least room to balance with on any rail: on a thin pipe the rider balances with the upper body too
     slideReach: 0.3,      // m     [G] extra room to balance with the board turned across a rail
@@ -843,6 +844,21 @@
     if (Math.abs(input.steer || 0) < p.railStickArm) { if (s.stickRailOk === false && s.onFeature === 2 && Math.abs(s.spinV || 0) > 0.5) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * (p.landStopSpin ? Math.min(0.12, 1 / p.stickStop + Math.max(0, s.time - (s.airAt === undefined ? -9 : s.airAt) - 0.05) * 0.3) : 0.12)) / (Math.PI / 2)); } s.stickRailOk = true; }
     else if (s.onFeature !== 2 || (s.airborne && !s.railFloat)) s.stickRailOk = false;
     const steerR = s.stickRailOk === false ? 0 : steer;
+    // Curtis, 2026-12-30: "When board sliding or 5050, and the line is tight. The rider doesn't spin when pushing the
+    // left stick left or right", and "When boardsliding, pushing up or down can move him to nose or tail". On a rail
+    // the stick is now: left and right pull a spin off the handle (it needs the tight line), up and down put his
+    // weight over the nose or the tail, in a 50-50 and in a boardslide alike. One push means one thing: whichever
+    // way the stick went out first owns that push until it comes back to the middle.
+    const onRailNow = s.onFeature === 2 && (!s.airborne || s.railFloat) && !down;
+    { const ax = Math.abs(input.steer || 0), ay = Math.max(Math.abs(input.lean || 0), input.weight ? 1 : 0);
+      const xr = Math.hypot(0.6 * ax, ay) >= ax ? 0.6 * ax : Math.sqrt(Math.max(0, ax * ax - ay * ay));   // the stick's own sideways travel (controls() rounds its corners)
+      if (!onRailNow || Math.max(ax, ay) < p.railStickArm) s.railAxis = 0;
+      else if (!s.railAxis && (xr > 0.18 || ay > 0.3)) s.railAxis = xr > ay ? 1 : 2; }
+    const rss = p.railStickSpin && onRailNow, wIn = rss && s.railAxis !== 2 ? 0 : input.weight, lnR = rss && s.railAxis === 2 ? (input.lean || 0) || input.weight : 0;
+    const pullWas = s.railStick || 0;
+    s.railStick = rss && s.railAxis === 1 && s.stickRailOk !== false && Math.abs(input.steer || 0) > p.railStickAt ? Math.sign(input.steer) * (0.25 + 0.75 * Math.min(1, (Math.abs(input.steer) - p.railStickAt) / (0.9 - p.railStickAt))) : 0;
+    // Letting go of a pull: the board comes to rest on the quarter it is turning into, like a spin carried on.
+    if (pullWas && !s.railStick && onRailNow && !input.spin && Math.abs(s.spinV || 0) > 0.5) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * 0.12) / (Math.PI / 2)); }
     // The stick is not only left and right. While cutting, rolling it back (left then round to 8 o'clock) is the
     // rider pulling back against the rope: they lean further away from it, the edge goes deeper and the weight
     // settles onto the back foot, so the line loads up harder. Rolling it forward eases off the rope.
@@ -862,11 +878,17 @@
     // is until it is switched again. Crouching, changing edge or a longer let-off is not a switch.
     { const toeIn = (input.steer || 0) * Math.cos(s.spin) * (p.stance < 0 ? -1 : 1), okT = !s.airborne && !s.onFeature && !down && !input.crouch;
       if (s.wrapHold === undefined) s.wrapHold = false;
+      // Curtis, 2026-12-31: "Toeside hard cuts are still showing him cuffed": the wrap had stuck on (after a blind
+      // landing, or a thumb easing off mid cut) and every toe cut after it was wrapped. It now lasts for the cut it was
+      // switched on in: it is off again once the toe edge has been let go for longer than the blip, on a change to the
+      // heels, and in the air. The let-off has to come back to the middle of the stick to count.
+      if (toeIn > 0.3) s.wtOff = 0; else s.wtOff = (s.wtOff || 0) + dt;
+      if (s.airborne || toeIn < -0.15 || s.wtOff > p.wrapBlip) s.wrapHold = false;
       if (!okT || toeIn < -0.15) { s.wtHeld = 0; s.wtDrop = -1; }
       else if (toeIn > 0.6) {
         if (s.wtDrop >= 0 && s.time - s.wtDrop < p.wrapBlip && s.time - (s.toeBackT === undefined ? -9 : s.toeBackT) < p.wrapBlip + 0.3) { s.wrapHold = !s.wrapHold; s.wrapFlip = s.time; }
         s.wtDrop = -1; s.wtHeld = (s.wtHeld || 0) + dt;
-      } else if (toeIn < 0.3) { if (s.wtHeld >= 0.25 && !(s.wtDrop >= 0)) s.wtDrop = s.time; s.wtHeld = 0; if (s.wtDrop >= 0 && s.time - s.wtDrop >= p.wrapBlip) s.wtDrop = -1; }
+      } else if (toeIn < 0.12) { if (s.wtHeld >= 0.25 && !(s.wtDrop >= 0)) s.wtDrop = s.time; s.wtHeld = 0; if (s.wtDrop >= 0 && s.time - s.wtDrop >= p.wrapBlip) s.wtDrop = -1; }
     }
     edgeTarget *= 1 - p.giveEdge * s.give;
     const edge0 = approach(s.edge, edgeTarget, p.edgeRate * DEG * dt * (1 + 3 * s.give));
@@ -918,8 +940,8 @@
       if (tw2 && tw2.both) autoF = 0;
       else if (p.footLean) { const fw = tw2 ? f.twin.pw : f.W, u = tw2 ? -(s.slideOff - tw2.at) / noseAc : -s.slideOff / noseAc, hw = fw / 2 / Math.max(0.3, Math.abs(noseAc)), cov = e => Math.max(0, Math.min(1, (hw - Math.abs(e * p.footHalf - u) + 0.08) / 0.16)), fl = (cov(1) - cov(-1)) * Math.max(0, Math.min(1, (Math.abs(u) - 0.04) / 0.06));   /* dead centre stays flat, his to lean with the stick */ if (Math.abs(fl) > Math.abs(autoF)) autoF = fl; }
       const dirn = Math.cos(fh) * Math.cos(s.yaw) + Math.sin(fh) * Math.sin(s.yaw) < 0 ? -1 : 1;
-      const st = Math.abs(steerR) > 0.15 ? Math.sign(steerR) * (Math.abs(steerR) - 0.15) / 0.85 : 0;   // how far the stick is pushed is how deep the press goes
-      const stLean = -st * dirn * Math.sign(noseAc); leanAsked = st !== 0;
+      const stIn = p.railStickSpin ? lnR : steerR, st = Math.abs(stIn) > 0.15 ? Math.sign(stIn) * (Math.abs(stIn) - 0.15) / 0.85 : 0;   // how far the stick is pushed is how deep the press goes
+      const stLean = p.railStickSpin ? -st : -st * dirn * Math.sign(noseAc); leanAsked = st !== 0;   // up is the nose foot, down the tail foot
       // Pressing an end the rail is not under see-sawed the board over the rail and hopped it. So leaning on the stick
       // also slides the board across until the rail is under that foot (the balance code moves the hips there).
       // Across both pipes of a double pipe the same push puts his weight toward that end: the board slides across only
@@ -942,7 +964,7 @@
     // it further and pushing the other way eases it back, stopping at flat: it never rolls over into the other press.
     // In a boardslide up and down no longer start a press of their own (left and right lean does that). In a 50-50
     // with no press on, on the water and in a cut they do what they always did.
-    const autoEnd = slidePress ? (slideLean > 0 ? -1 : 1) : landPress, wSign = input.weight > 0 ? 1 : input.weight < 0 ? -1 : 0;
+    const autoEnd = slidePress ? (slideLean > 0 ? -1 : 1) : landPress, wSign = wIn > 0 ? 1 : wIn < 0 ? -1 : 0;
     let autoMag = 0;
     if (autoEnd) {
       const base = slidePress ? Math.abs(slideLean) : (s.autoDepth || 1);
@@ -972,7 +994,7 @@
     // landing up, rather than building it slowly, and holds it there for as long as the press is held.
     if (!(s.spank > 0) || s.airborne) s.soak = 0;
     const soaking = press && s.soak > 0 && s.onFeature === 2 && !(autoEnd && s.depthAdj < 0) && (!slidePress || leanAsked);   // the lean that only follows where the rail sits stays as light as it is: landing a boardslide a hand off centre used to slam into a full press
-    let pokeWant = press ? wantEnd * (soaking && !(landPress && !wSign) ? 1 : autoEnd ? autoMag : Math.min(1, Math.abs(input.weight))) : 0;
+    let pokeWant = press ? wantEnd * (soaking && !(landPress && !wSign) ? 1 : autoEnd ? autoMag : Math.min(1, Math.abs(wIn))) : 0;
     if (s.airborne && !down && Math.abs(s.antic) > 0.02 && s.anticT < p.readAhead) pokeWant = -s.antic;   // nose is + along the board, and over the nose foot is - in the body's own count
     // It builds in two stages: the rider gets onto the foot quickly (pressBase), then keeps leaning further out
     // over it for as long as the press is held, so a long hold ends far more poked than a tap.
@@ -1300,7 +1322,7 @@
             // Curtis: "Get rid of boardslide balancing". With the board across the rail there is no side to side balance
             // to manage: left and right no longer move the weight across the rail, they press the end of the board on
             // that side (see the press section), the hips are held over the rail, and the board cannot slip out.
-            const bslide = Math.abs(Math.sin(s.spin)) > 0.6, steerB = bslide ? 0 : steerR;
+            const bslide = Math.abs(Math.sin(s.spin)) > 0.6, steerB = bslide || p.railStickSpin ? 0 : steerR;
             // In a boardslide the hips stay where they came down along the board (within reach of the rail), so a slide
             // landed with the rail under the nose or tail stays a nose or tail slide. They used to be pulled back to the
             // middle in about a second, and the press faded out by itself.
@@ -1577,7 +1599,7 @@
     s.stickSpin = p.stickSpin && ((s.airborne && !s.railFloat) || popping) && s.stickArm && !(s.raley > 0.05) && Math.abs(st0) > p.stickSpinAt ? Math.sign(st0) * (0.25 + 0.75 * Math.min(1, (Math.abs(st0) - p.stickSpinAt) / (0.9 - p.stickSpinAt))) : 0;   // how far the stick is pushed is how fast the spin goes: a light push turns the board slowly (Curtis: slow spins for boardslides)
     if (s.stickSpin) { s.stickPeak = Math.max(Math.abs(s.stickSpin), (s.stickPeak || 0) - 4 * dt); s.stickSlow = s.stickPeak < p.stickSlow; } else s.stickPeak = 0;
     if (s.stickSpin) { if (s.stickTurn !== Math.sign(s.stickSpin)) s.stickFrom = Math.PI * Math.round(s.spin / Math.PI); s.stickTurn = Math.sign(s.stickSpin); } else if (input.spin || down || (!s.airborne && !popping)) s.stickTurn = 0;
-    const spinIn = down ? 0 : (input.spin || s.stickSpin || 0), wrapHalf = a => a - Math.PI * Math.round(a / Math.PI);
+    const spinIn = down ? 0 : (input.spin || s.stickSpin || s.railStick || 0), wrapHalf = a => a - Math.PI * Math.round(a / Math.PI);
     if (s.airborne) {
       if (spinIn) s.floating = false;
       if (!s.railFloat) s.airAt = s.time;
@@ -1744,7 +1766,7 @@
       // carried on (his 2026-12-24 rule). Letting go in the first moments on the rail stops as short as in the air.
       if (p.landStopSpin && s.spinStopT !== undefined) { if (s.time - s.spinStopT < 0.05 && !spinIn && Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } s.spinStopT = undefined; }
       s.spinTaut = Math.max(0, Math.min(1, (s.tension - p.spinSlack) / (p.spinTaut - p.spinSlack)));
-      if (spinIn && s.spinV * spinIn < 5) s.spinV += spinIn * p.railSpinPull * s.spinTaut * dt;
+      if (spinIn && (s.railStick && !input.spin ? s.spinV * Math.sign(spinIn) < 5 * Math.abs(spinIn) : s.spinV * spinIn < 5)) s.spinV += spinIn * p.railSpinPull * s.spinTaut * dt;
       s.spinV *= Math.exp(-(spinIn ? 0.3 : p.railSpinDrag) * dt);
       // Letting go of a spin that was carried onto the rail: he stops pulling and the board comes to rest on the
       // quarter it is turning into, over a third of a second or so. Not dead at once, but where it was let go.
@@ -1928,7 +1950,7 @@
         { const c0 = Math.cos(s.spinStart) * (p.stance < 0 ? -1 : 1); s.last.fs = Math.abs(c0) < 0.5 || !s.last.spin ? 0 : Math.sign(s.last.spin) * c0 < 0 ? 1 : -1; }   // frontside: the chest turns to face the way he is going first
         { const c0 = Math.cos(s.spinStart) * (p.stance < 0 ? -1 : 1), net = Math.round((s.spin - s.spinStart) / DEG / 180);
           const hop = net === 0 && s.blind && (s.airTime || 0) < 0.9;   // the bounce on the flat after a blind landing
-          if (!hop) { s.blind = q === 180 && Math.abs(c0) >= 0.5 && (Math.abs(net) & 1) === 1 && net * c0 > 0; s.blindT = 0; if (s.blind) s.wrapHold = true; } }
+          if (!hop) { s.blind = q === 180 && Math.abs(c0) >= 0.5 && (Math.abs(net) & 1) === 1 && net * c0 > 0; s.blindT = 0; } }
         s.last.name = trickName(s.last);
         s.last.grab = s.grabBestT >= p.grabHold ? s.grabBest : '';     // held long enough to count
         if (s.last.grab) s.last.name = s.last.name ? s.last.grab.replace(' grab', '') + ' ' + s.last.name.charAt(0).toLowerCase() + s.last.name.slice(1) : s.last.grab;

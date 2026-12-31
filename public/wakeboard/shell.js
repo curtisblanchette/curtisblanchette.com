@@ -16,7 +16,7 @@
   const KEY = 'wake-game-mode';
   // Every file this script loads itself (the mode's index.html and that page's scripts) gets this on the end of its
   // address. A publisher that stamps files against caching sets it here, for example '?v=3f2a'.
-  const STAMP = '?v=dad26007';
+  const STAMP = '?v=66523d9b';
 
   // ---- which mode: the address (#cable, #boat) first, then what was ridden last --------------------------
   const fromHash = () => (location.hash || '').slice(1).toLowerCase();
@@ -63,7 +63,7 @@ button{font:600 17px/1 var(--display);letter-spacing:.02em;color:var(--ink);back
   border-radius:6px;min-height:40px;padding:0 14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:hover{border-color:var(--rope)}
 button:focus-visible{outline:2px solid var(--rope);outline-offset:2px}
-.bar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:8px 16px;background:#061a21;border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:calc(8px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 8px calc(16px + env(safe-area-inset-left,0px));background:#061a21;border-bottom:1px solid var(--line)}
 .mark{font:700 22px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;margin-right:auto}
 .mark b{color:var(--rope);font-weight:700}
 .seg{display:inline-flex}

@@ -35,7 +35,7 @@ const DEFAULTS = {
   crewMass: 240,             // [G] three people
   riderMass: E.DEFAULTS.riderMass,             // [G]
   // rope
-  ropeEA: 120000,            // [G] N. Low stretch line plus arms: 1,000 N gives about 0.2 m on an 80 ft line
+  ropeEA: 250000,            // [D] N. A Dyneema wakeboard line: 2,000 lb break (Airhead Dyneema line), stretching like 12-strand Dyneema, 0.46% at 10% of break and 0.70% at 20% (Samson AmSteel-Blue). About 10 cm per 1,000 N on an 80 ft line. Was 120000 ("plus arms"), which stretched 1.6 times a real line (Curtis: "check the line isn't stretching more than a true wake line")
   ropeDamping: 800,          // [G] N s/m. High, so the line and arms soak up a snatch and do not sling the rider
   handleLimit: 3500,         // [G] N, the handle is ripped away above this
   towHeight: 2.3,            // [G] m above the water at zero ballast
@@ -73,8 +73,9 @@ const DEFAULTS = {
   innerSharpness: 0,         // [G] 0 is a plain straight-ish inside face, 1 makes the inside face as sharp as the outside
   wakeSpread: 1.0,           // [G] 1.0 is the angle worked out from the 2.0 s period; Curtis settled on it at 22.5 mph
   // double up: the boat draws a P, one loop of 270 degrees back across its own wake at 90 degrees (Curtis; crossing angle [S] monstertower.com)
-  dupRadius: 34,             // [G] m, turn radius. 0.29 g of side load at 22.5 mph, and wider than the rope so a rider inside the turn keeps planing
-  dupRun: 30,                // [G] m, straight run between the first turn and the U-turn
+  dupRadius: 84,             // [G] m, turn radius at the start of the loop
+  dupRadiusEnd: 28,          // [G] m, turn radius as the loop closes. The loop winds in from wide to tight, which is what leaves a long straight run back into the rollers (Curtis: "make a p with a longer straight back into the rollers")
+  dupRun: 0,                 // [G] m, straight run between a first 90 degree turn and a U-turn: the older two-part path, used only if doubleUp starts at phase 0
   rollerAmp: [0.5, 0.8, 1.0],  // [G] an old wake crest spreads into a set of three rollers one wavelength apart: their heights as shares of the crest's, outermost first. Riders call the third the steepest [S] alliancewake.com, wakeboardingmag.com
   dupPeak: 1.0,              // [G] how much two crossing crests pile up beyond the plain sum of their heights; 0 is the plain sum. 1 makes the peak about twice the wake
   dupYawAccel: 0.5,          // [G] rad/s2, how fast the driver winds the wheel on and off
@@ -341,14 +342,14 @@ class Sim {
   doubleUp(side) {
     if (this.plan || this.fallen) return false;
     side = side || (this.rider.ly > 1 ? 1 : -1);
-    this.plan = { side, phase: 0, left: Math.PI / 2, t: 0, state: 'turn', yaw0: this.yaw };   // a 90 degree turn, a straight run (dupRun), then a U-turn the same way, so it comes back across its old wake at 90 degrees
+    this.plan = { side, phase: 2, left: 1.5 * Math.PI, t: 0, state: 'turn', yaw0: this.yaw };   // a P (Curtis: "Drivers draw a p shape"): the straight it was on is the stem, one continuous loop of 270 degrees is the bowl, and it comes back across the stem at 90 degrees
     this.events.push({ type: 'doubleup', side });
     return true;
   }
   drive(dt) {
     const pl = this.plan, p = this.p; if (!pl) { this.yawRate = 0; return; }
     pl.t += dt;
-    const wMax = p.boatSpeed / p.dupRadius, acc = p.dupYawAccel;
+    const rNow = pl.phase === 2 ? p.dupRadiusEnd + (p.dupRadius - p.dupRadiusEnd) * clamp(pl.left / (1.5 * Math.PI), 0, 1) : p.dupRadius, wMax = p.boatSpeed / rNow, acc = p.dupYawAccel;
     if (pl.phase === 0 || pl.phase === 2) {
       const want = Math.min(wMax, Math.sqrt(2 * acc * Math.max(0, pl.left)) + 0.004);
       this.yawRate += clamp(want - this.yawRate, -acc * dt, acc * dt);

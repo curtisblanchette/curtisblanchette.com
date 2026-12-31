@@ -71,7 +71,7 @@ const TouchPad = (() => {
 .tp-top{display:none}
 .tp-top button{min-height:0;height:34px;padding:0 12px;border-radius:17px;border:1px solid rgba(255,255,255,.4);background:rgba(6,26,33,.5);
   color:#eaf6f7;font:600 14px/1 Barlow,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-.tp-full .tp-top,.tp-wide:not(.tp-full) .tp-top{display:flex;gap:6px;position:absolute;z-index:3;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%)}
+.tp-full .tp-top,.tp-wide:not(.tp-full) .tp-top{display:flex;gap:6px;position:absolute;z-index:3;top:calc(8px + env(safe-area-inset-top,0px));white-space:nowrap;left:50%;transform:translateX(-50%)}
 .tp-full .tp-go,.tp-wide:not(.tp-full) .tp-top button:not(.tp-go){display:none}
 .tp-full,.tp-full body{overflow:hidden!important;overscroll-behavior:none}
 .tp-full .tp-stage{display:block!important;position:fixed!important;inset:0;z-index:1000;margin:0!important;border-radius:0!important;overflow:hidden}
@@ -152,7 +152,7 @@ const TouchPad = (() => {
 
   function mount(o) {
     const root = document.documentElement, stage = o.stage;
-    const state = { x: 0, y: 0, ya: 0, hold: false, spin: 0, flip: 0, gx: 0, gy: 0, on: false, full: false };   // ya: up and down as a smooth amount, -1 down .. +1 up
+    const state = { x: 0, y: 0, ya: 0, hold: false, spin: 0, flip: 0, gx: 0, gy: 0, on: false, full: false, safe: { l: 0, r: 0, t: 0, b: 0 } };   // ya: up and down as a smooth amount, -1 down .. +1 up
     let ready = false;                                     // the game only hears from the pads once mount has returned
     const changed = () => { if (ready && o.onChange) o.onChange(state); };
     const touched = () => { if (o.onTouch) o.onTouch(state); };
@@ -274,9 +274,27 @@ const TouchPad = (() => {
       b.addEventListener('click', e => { e.stopPropagation(); fire(); });
     };
     const side = matchMedia('(orientation:landscape)');
+    // What the screen's camera cutout, rounded corners and home bar cover, in px. The view runs under them to every
+    // edge; only the pads (in the CSS) and each game's readouts (state.safe) step in by this much.
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    stage.append(probe);
+    const measure = () => { const c = getComputedStyle(probe), n = v => parseFloat(v) || 0; state.safe = { l: n(c.paddingLeft), r: n(c.paddingRight), t: n(c.paddingTop), b: n(c.paddingBottom) }; };
+    // True full screen, with no browser bars, where the browser lets a page ask for it (Android phones, tablets).
+    // An iPhone does not, so there the view fills the page's own window. Asked for on a touch, as browsers require.
+    const fsEl = document.documentElement, fsAsk = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+    const fsOn = () => document.fullscreenElement || document.webkitFullscreenElement;
+    let fsNo = !fsAsk || !matchMedia('(pointer:coarse)').matches;
+    const goFs = () => {
+      if (!state.full || fsNo || fsOn() || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return;
+      try { const r = fsAsk.call(fsEl, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => { fsNo = true; }); } catch (e) { fsNo = true; }
+    };
+    addEventListener('pointerup', goFs, true);
+    for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { if (!fsOn()) fsNo = true; measure(); });   // the player left it: do not pull them back in
     let menu = false;                                      // true after Menu, until Full screen is tapped or the phone is turned again
     const fullNow = () => {
       const f = state.on && side.matches && !menu;
+      measure();
       root.classList.toggle('tp-wide', state.on && side.matches);
       if (f === state.full) return;
       state.full = f; root.classList.toggle('tp-full', f);
@@ -285,7 +303,7 @@ const TouchPad = (() => {
     };
     tapBtn('Menu', '', () => { menu = true; fullNow(); if (o.onMenu) o.onMenu(); });
     for (const b of o.buttons || []) tapBtn(b.label, '', b.tap);
-    tapBtn('Full screen', 'tp-go', () => { menu = false; fullNow(); });
+    tapBtn('Full screen', 'tp-go', () => { menu = false; fsNo = !fsAsk || !matchMedia('(pointer:coarse)').matches; fullNow(); });
     const turned = () => { if (!side.matches) menu = false; fullNow(); };
     if (side.addEventListener) side.addEventListener('change', turned); else if (side.addListener) side.addListener(turned);
     addEventListener('resize', fullNow);

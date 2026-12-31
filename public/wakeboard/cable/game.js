@@ -601,7 +601,11 @@
     aim(dt);
     if (shake > 0.01) { const k = shake * shake; cam.x += (Math.random() - 0.5) * 0.5 * k; cam.y += (Math.random() - 0.5) * 0.5 * k; cam.z += (Math.random() - 0.5) * 0.6 * k; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineCap = 'round';
-    const car = drawWorld(); drawFeatures(false); drawTrail(); drawRider(car); drawFeatures(true); drawHud();
+    const car = drawWorld(); drawFeatures(false); drawTrail(); drawRider(car); drawFeatures(true);
+    // Full screen on a phone the view runs under the camera cutout and home bar; the readouts step in clear of them.
+    const sf = thumbs.full && thumbs.safe, W0 = W, H0 = H;
+    if (sf) { ctx.save(); ctx.translate(sf.l, sf.t); W -= sf.l + sf.r; H -= sf.t + sf.b; }
+    try { drawHud(); } finally { if (sf) { ctx.restore(); W = W0; H = H0; } }
   }
   window.__cable = { get state() { return state; }, input, params, reset, held, sync, setView: v => { view = v; } };
   show(); showType(); reset(); fit(); aim(1);
