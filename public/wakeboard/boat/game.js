@@ -157,7 +157,7 @@ function aim() {
   // Then it comes back down as the first roller of a set nears the rider (Curtis: "move the camera back down to a
   // lower angle to help timing the rider as he rides over the rollers"): down by the time it is a second away, and
   // it stays down until that set has passed under the board.
-  const pl = sim.plan; let look = pl && !sim.fallen && (pl.state === 'rollers' || (pl.phase === 2 && pl.left < 2.2)) ? 1 : 0;
+  const pl = sim.plan; let look = pl && !sim.fallen && (pl.state === 'rollers' || (pl.phase === 2 && pl.left < 1.3)) ? 1 : 0;
   if (look && pl.r) { const ro = pl.r; look = 0; for (let k = 0; k < ro.d.length; k += ro.n) { if (ro.t[k + ro.n - 1] < -0.4) continue; look = Math.max(0, Math.min(1, (ro.t[k] - 1) / 1.6)); break; } }
   cam.dup += (look - cam.dup) * (look < cam.dup ? 0.05 : 0.025); const du = cam.dup * cam.dup * (3 - 2 * cam.dup);
   const cl = r.lx - 9 - 4 * du + jx, tl = r.lx + 16 + 8 * du, ty = r.ly * (0.3 + 0.5 * wide) + jy * 6; let tz = 0.6;
@@ -350,7 +350,7 @@ function hud(now) {
   if (sim.plan && !sim.fallen) {
     // Double up: what the boat is doing, then how long until each of the old wake's two rollers reaches the rider.
     const pl = sim.plan, ro = pl.r, way = pl.side < 0 ? 'left' : 'right';
-    if (pl.state === 'turn' && !(ro && pl.left < 0.5)) notes.push([pl.left > 2.2 ? `Double up: boat turning ${way}` : `Double up: boat coming back round to cross its wake`, HC.rope]);
+    if (pl.state === 'turn' && !(ro && pl.left < 0.5)) notes.push([pl.phase < 2 || pl.left > 1.3 ? `Double up: boat turning ${way}` : `Double up: boat coming back round to cross its wake`, HC.rope]);
     else if (ro) {
       // Which roller is next, counted within its set of three, and the cue riders use: start the edge as the boat hits the second roller.
       let k = 0; while (k < ro.d.length && ro.t[k] <= 0.05) k++;

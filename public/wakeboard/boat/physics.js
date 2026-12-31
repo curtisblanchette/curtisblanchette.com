@@ -62,7 +62,7 @@
     finDamp: 80,          // N s/m [G] cutting in: a flat finned board's resistance to sliding sideways
     edgeDrag: 0.3,        //       [G] cutting in: spray drag as a share of the lean push
     crouchSpeed: 0.8,       // m/s   [G] how fast the knees bend into a crouch; 0 is at once (cable), the boat uses a slow bend
-    rollAbsorb: 1.0, pumpLook: 0.9, pumpMin: 0.42,   // [G] whole-body pump through rollers behind a boat: on or off (0 off), how far ahead he reads the water (s), and how short hip to board may fold (m)
+    rollAbsorb: 1.0, rollAbsorbTime: 0.7, rollAbsorbRate: 5,   // [G] legs ride over a roller: share of a short bump in the water the knees take up (0 off), how long a bump counts as short (s), and how fast the legs can follow (m/s)
     waveAbsorb: 0.2,        // s     [G] how much the knees give per m/s of water rising under the board (a wake), unless loading or popping
     stickSpin: 1,         // -     [G] 1: the left stick, pushed fresh in the air, pulls a spin. 0 turns it off
     railLockV: 3, railLockAt: 35,   // rad/s and deg [G] on a rail, a board turning slower than this and within this of sideways locks in at 90
@@ -180,6 +180,7 @@
     popSwing0: 1.9, popSwing1: 2.2, popHoldSlow: 0.15, popHoldMid: 0.3,   // m/s, m/s, s, s  [G] boat: sideways speeds between which a drift becomes a swing, the longest a pop is held for the lip on a drift, and on a slow swing (popBuffer from popSwing1 + 0.25)
     // Curtis, 2026-12-29: "The re entry Ollie's get stuck by the wake pop helper still", "The game needs to feel playfull". The helper
     // used to sit on a pop for up to 1.2 s waiting for the lip. Now it only tidies a release that was a touch early (0.3 s).
+    wrapBlip: 0.45, blindHold: 2.5,   // s: how long the edge may be let off on a hard toe cut to switch the wrap; how long he rides away blind before passing the handle round
     popLead: 0.14, popBuffer: 0.3,   // s [G] boat: fire a pop this long before the top of a wake; and how early a release is still held for it (0 lead = off)
     finHold: 0,           // 0..1  [G] how much fins hold a buttered board: slower to break loose, quicker back to straight
     gripLimit: 3000,      // N     [G] line tension that rips the handle away
@@ -855,6 +856,18 @@
     // alone: there the lean against the rope is the point, and its load is capped by loadCap.
     const giveAim = s.onFeature === 2 || s.airborne ? 0 : Math.max(0, Math.min(1, (s.tension / p.gripLimit - p.giveFrom) / (p.giveFull - p.giveFrom))) * (1 - (s.cutIn || 0));
     s.give = giveAim > (s.give || 0) ? approach(s.give || 0, giveAim, 12 * dt) : approach(s.give || 0, giveAim, 1.5 * dt);
+    // Curtis, 2026-12-30: "make the wrap toggle on off when unsetting your edge briefly on a hard cut. Not random".
+    // On a hard toeside cut with the back to the rope (the pose reports it in s.toeBackT), letting the edge off and
+    // setting it again within wrapBlip seconds switches the hold between tucked and wrapped. The hold stays as it
+    // is until it is switched again. Crouching, changing edge or a longer let-off is not a switch.
+    { const toeIn = (input.steer || 0) * Math.cos(s.spin) * (p.stance < 0 ? -1 : 1), okT = !s.airborne && !s.onFeature && !down && !input.crouch;
+      if (s.wrapHold === undefined) s.wrapHold = false;
+      if (!okT || toeIn < -0.15) { s.wtHeld = 0; s.wtDrop = -1; }
+      else if (toeIn > 0.6) {
+        if (s.wtDrop >= 0 && s.time - s.wtDrop < p.wrapBlip && s.time - (s.toeBackT === undefined ? -9 : s.toeBackT) < p.wrapBlip + 0.3) { s.wrapHold = !s.wrapHold; s.wrapFlip = s.time; }
+        s.wtDrop = -1; s.wtHeld = (s.wtHeld || 0) + dt;
+      } else if (toeIn < 0.3) { if (s.wtHeld >= 0.25 && !(s.wtDrop >= 0)) s.wtDrop = s.time; s.wtHeld = 0; if (s.wtDrop >= 0 && s.time - s.wtDrop >= p.wrapBlip) s.wtDrop = -1; }
+    }
     edgeTarget *= 1 - p.giveEdge * s.give;
     const edge0 = approach(s.edge, edgeTarget, p.edgeRate * DEG * dt * (1 + 3 * s.give));
     if (cw > 0 && !s.onFeature) {
@@ -1479,46 +1492,17 @@
       legTarget = s.legRest;
     } else s.legRest = legTarget;
     // Rollers (Curtis: "When cutting through rollers the rider should absorb them with his legs until the pop. This
-    // allows him to skip the first second and boost the third"). Only on moving water handed in by the caller (behind a boat).
+    // allows him to skip the first second and boost the third"). The legs follow a short bump in the water: they fold
+    // as it comes up under the board and reach down its back, so the body carries on level and the board stays on the
+    // water, crouched or not. A bump is what the water does faster than rollAbsorbTime; a slow rise is just higher
+    // water. The moment the pop is let go the legs stop giving and push, so the roller that is under the board then
+    // throws the rider. Only on moving water handed in by the caller (behind a boat).
     if (s.surface && p.rollAbsorb > 0) {
-      // The whole body pumps, not only the knees (Curtis: "Riders can use more than just leg spring, the entire body can
-      // pump which loads a bigger pop"). He reads the water ahead on his course: two or more turns of it within
-      // pumpLook seconds are rollers (a wake alone is one rise, so it is not pumped). Through rollers he settles into
-      // the middle of his reach, folds to pumpMin as each comes up and reaches to full length down its back, so the
-      // hips run level through the middle of the waves and the board stays wet. Nothing is added to the pop: the pop
-      // pushes from wherever the body is, so let go on a roller's face it starts from a body folded by the pump and
-      // has a longer push.
-      const live = !down && s.popTime < 0 && s.popT > 0.6 && !(s.airborne && s.dryTime > 0.25);
-      s.pumpClock = (s.pumpClock || 0) + dt;
-      if (live && s.pumpClock >= 1 / 30) {
-        s.pumpClock = 0; PROBE.cx = s.cx; PROBE.vcx = s.vcx; PROBE.cy = s.cy; PROBE.wZt = undefined;
-        s.surface(PROBE, s.x, s.y, 0); const own = PROBE.wZt !== undefined, rvx = own ? s.vx : s.vx - (PROBE.wVx || 0);
-        let hi = PROBE.wl, lo = hi, ext = hi, dir = 0, turns = 0;
-        for (let t = 0.075; t <= p.pumpLook + 0.01; t += 0.075) {
-          s.surface(PROBE, s.x + rvx * t, s.y + s.vy * t, t); const h = PROBE.wl;
-          if (t <= 0.61) { if (h > hi) hi = h; if (h < lo) lo = h; }
-          if (dir >= 0 && h < ext - 0.1) { if (dir > 0) turns++; dir = -1; ext = h; } else if (dir <= 0 && h > ext + 0.1) { if (dir < 0) turns++; dir = 1; ext = h; }
-          else if ((dir >= 0 && h > ext) || (dir < 0 && h < ext)) ext = h;
-        }
-        if (turns >= 2) s.pumpHold = 0.6;
-        s.pumpMidT = (hi + lo) / 2; s.pumpAmp = Math.min(0.27, (hi - lo) / 2);
-      }
-      s.pumpHold = live ? Math.max(0, (s.pumpHold || 0) - dt) : 0;
-      const on = s.pumpHold > 0;
-      s.pump = on ? approach(s.pump || 0, 1, 5 * dt) : live ? approach(s.pump || 0, 0, 2.5 * dt) : 0;
-      if (!(s.pump > 0) || s.pumpMid === undefined) s.pumpMid = wl; else s.pumpMid = approach(s.pumpMid, s.pumpMid + ((on ? s.pumpMidT : wl) - s.pumpMid) * Math.min(1, dt / 0.15), 0.9 * dt);   // the hips drift to the new level; they do not stand up for a tall wave still ahead
-      let term = 0;
-      if (s.pump > 0) {
-        const A = s.pumpAmp || 0, stance = Math.min(Math.max(legTarget, p.pumpMin + A), LEG.full - 0.06 - A);   // crouched or tall, he comes to where there is reach both ways
-        let want = Math.max(p.pumpMin, Math.min(LEG.full - 0.04, stance + (s.pumpMid - wl)));
-        if (s.landClock < 0.5) want = Math.max(want, Math.min(stance, legTarget));   // just landed: the legs are taking the landing, they do not fold for the next roller as well
-        term = (want - legTarget) * s.pump; legTarget += term;
-      }
-      // The legs are moving on purpose here, so their own damping must not fight it: the damper works on how far the
-      // leg's speed is from the speed the rider is asking of it.
-      s.rollLegV = dt > 0 && s.pump > 0 ? (term - (s.rollTerm || 0)) / dt : 0; s.rollTerm = term; s.rollAbs = -term;
-      if (Math.abs(s.rollLegV) > 6) s.rollLegV = 0;
-    } else s.rollLegV = 0;
+      s.wlAvg = s.wlAvg === undefined ? wl : s.wlAvg + (wl - s.wlAvg) * Math.min(1, dt / p.rollAbsorbTime);
+      const bump = !s.airborne && !down && s.popTime < 0 ? Math.max(-0.2, Math.min(0.32, (wl - s.wlAvg) * p.rollAbsorb)) : 0;
+      s.rollAbs = approach(s.rollAbs || 0, bump, p.rollAbsorbRate * dt);
+      legTarget = Math.max(Math.min(legTarget, 0.56), legTarget - Math.max(0, s.rollAbs - s.absorb) - Math.min(0, s.rollAbs));   // not on top of what the knees already gave for rising water; never folded past 0.46 m
+    }
     let F;
     // A pop needs something to push against. Once the board has left the water or the lip there is nothing
     // under it, and pushing on would only fire the light board away from the rider.
@@ -1536,7 +1520,7 @@
       F = p.riderMass * G + p.popForce * (1 + p.stagePop * (p.boardRockerType || 0) * Math.max(0, Math.min(1, (s.wRise || 0) / 1.0)));
     } else {
       const lc = 2 * p.legDamping * Math.sqrt(p.legStiffness * p.riderMass);
-      F = p.legStiffness * (legTarget - L) - lc * (dL - (s.rollLegV || 0));
+      F = p.legStiffness * (legTarget - L) - lc * dL;
       if (s.popTime >= 0 && !popAir && L >= LEG.full - 0.02) s.popTime = -1;
     }
     F = Math.max(-900, Math.min(6000, F));           // bindings can pull, legs have a limit
@@ -1804,6 +1788,14 @@
     const settledStraight = !s.airborne && !spinIn && Math.abs(wrapHalf(s.spin)) < 0.3 && Math.abs(s.spinV) < 1.5;
     if (settledStraight || down) s.wrapRef = Math.round(s.spin / Math.PI) * Math.PI;      // handle square in front again
     s.wrap = s.spin - s.wrapRef; s.passT += dt;
+    // Blind (Curtis, 2026-12-30): a backside spin that lands with the back to the wake, "landing wrapped one hand":
+    // the handle is behind the back in the rear hand and the lead hand is off. It is on its way there in the air once
+    // the backside turn is past a third of a turn. On the water it ends when the board is turned again, he falls, or
+    // after blindHold seconds (he passes it round to the front); a hard toe edge from it is the wrapped hold.
+    if (s.airborne) { const c0 = Math.cos(s.spinStart || 0) * (p.stance < 0 ? -1 : 1), rel = s.spin - (s.spinStart || 0);
+      const b = s.last.from !== 2 && Math.abs(c0) >= 0.5 && rel * c0 > 0 && Math.abs(s.wrap) > 110 * DEG && Math.abs(s.wrap) < 250 * DEG;
+      if (b) { s.blind = true; s.blindT = 0; } else if (Math.abs(rel) > 0.5) s.blind = false; }   // a bounce after a blind landing (no turn in it) keeps the hold
+    else if (s.blind) { s.blindT = (s.blindT || 0) + dt; if (down || s.onFeature === 2 || Math.abs(wrapHalf(s.spin)) > 0.6 || s.blindT > p.blindHold) s.blind = false; }
     if (!down && Math.abs(s.wrap) > p.passAt * DEG && s.wrap * s.spinV > 0) {
       s.passDir = Math.sign(s.wrap); s.wrapRef += s.passDir * 2 * Math.PI; s.wrap = s.spin - s.wrapRef;
       s.passes++; s.passT = 0; if (s.airborne) s.airPasses++;
@@ -1934,6 +1926,9 @@
         { const pk = s.spinPk || 0, rel = s.spin - s.spinStart, out = Math.round(Math.abs(pk) / DEG / 180) * 180, back = Math.round((pk - rel) * Math.sign(pk) / DEG / 180) * 180;
           if (out >= 180 && back >= 180 && Math.abs(pk) >= 130 * DEG && (pk - rel) * Math.sign(pk) >= 130 * DEG) { s.last.rewind = back; s.last.spin = Math.sign(pk) * out; } }
         { const c0 = Math.cos(s.spinStart) * (p.stance < 0 ? -1 : 1); s.last.fs = Math.abs(c0) < 0.5 || !s.last.spin ? 0 : Math.sign(s.last.spin) * c0 < 0 ? 1 : -1; }   // frontside: the chest turns to face the way he is going first
+        { const c0 = Math.cos(s.spinStart) * (p.stance < 0 ? -1 : 1), net = Math.round((s.spin - s.spinStart) / DEG / 180);
+          const hop = net === 0 && s.blind && (s.airTime || 0) < 0.9;   // the bounce on the flat after a blind landing
+          if (!hop) { s.blind = q === 180 && Math.abs(c0) >= 0.5 && (Math.abs(net) & 1) === 1 && net * c0 > 0; s.blindT = 0; if (s.blind) s.wrapHold = true; } }
         s.last.name = trickName(s.last);
         s.last.grab = s.grabBestT >= p.grabHold ? s.grabBest : '';     // held long enough to count
         if (s.last.grab) s.last.name = s.last.name ? s.last.grab.replace(' grab', '') + ' ' + s.last.name.charAt(0).toLowerCase() + s.last.name.slice(1) : s.last.grab;
