@@ -11,6 +11,21 @@
  *   - Numbers: 0.MINOR.PATCH. New things to ride or do raise MINOR; a release of fixes only raises PATCH.
  */
 self.WakeReleases = [
+  { version: '0.7.0', date: '2026-12-31',
+    features: [
+      'Wake is now one game screen. The ride fills the whole window on a phone, tablet or computer, and nothing scrolls. It opens on a title screen: pick cable or boat and press Ride.',
+      'Pause menu: the pause button at the top right of the ride (or Escape) opens it, with Resume, Restart, the trick list, the park editor, settings, controls and release notes.',
+      'Settings screen: the tuning sliders, cable type, stance, camera and slow motion have moved here from under the ride.',
+      'Cleaner view while riding: speed and a line tension bar at the top left, a small map at the top right, trick names under the speed, and nothing over the rider or the water ahead. The full readouts are still there: switch on Telemetry readouts in Settings.',
+      'One rider for cable and boat: Settings has the same Rider section in both modes, with grip strength, pop, legs, spin and press settings and your stance. They are saved once, so a change behind the boat is a change on the cable too. The boat can now be ridden goofy.',
+      'Controls screen: the basics for thumbs, keyboard and controller on one page.',
+      'On a phone the game is played sideways. Held upright, it asks you to turn the phone.',
+      'New setting on cable, Rail spin speed (tight line): how fast a push on the stick spins him on a rail or box. It starts a little quicker than before, and the slowest setting is the old speed.',
+      'Sound. The water under the board, spray off an edge, the line as it loads up, pops and landings, boards sliding on rails and boxes, slams, the boat\'s engine and the cable carrier, all following what the rider is actually doing. It starts with your first tap, and Settings has a Sound switch and a volume.'
+    ],
+    fixes: [
+      'The heelside front roll and front flip had each other\'s rotation. The front roll now rolls forward over his toes instead of going over like a tantrum, and the front flip goes end over end over the nose. Stick directions and names are the same.'
+    ] },
   { version: '0.6.1', date: '2026-12-31',
     features: [],
     fixes: [

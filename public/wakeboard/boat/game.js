@@ -5,14 +5,13 @@ const cv = document.getElementById('view'), g = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const KEY = 'boat-wake-v2';
 // Only what the sliders set is remembered. Every other value always comes from wake-core.js.
-const KEEP = ['boardRockerType', 'boat', 'boatSpeed', 'ropeLength', 'ballast', 'riderMass', 'wakeScale', 'wakeSpread', 'lipSharpness', 'edgeGrip', 'ropeEA', 'dupPeak'];
+const KEEP = ['boardRockerType', 'boat', 'boatSpeed', 'ropeLength', 'ballast', 'wakeScale', 'wakeSpread', 'lipSharpness', 'edgeGrip', 'ropeEA', 'dupPeak'];
 
 /* slider id -> param, with unit conversion */
 const S = {
   speed:   { get: p => p.boatSpeed / MPH, set: (p, v) => p.boatSpeed = v * MPH, show: v => `${v.toFixed(1)} mph (${(v * 1.609).toFixed(0)} km/h)` },
   rope:    { get: p => p.ropeLength / FT, set: (p, v) => p.ropeLength = v * FT, show: v => `${v.toFixed(0)} ft (${(v * FT).toFixed(1)} m)`, reset: true },
   ballast: { get: p => p.ballast / LB, set: (p, v) => p.ballast = v * LB, show: v => `${Math.round(v).toLocaleString('en-US')} lb (${Math.round(v * LB).toLocaleString('en-US')} kg)` },
-  rider:   { get: p => p.riderMass, set: (p, v) => p.riderMass = v, show: v => `${Math.round(v / LB)} lb (${v.toFixed(0)} kg)` },
   wsize:   { get: p => p.wakeScale, set: (p, v) => p.wakeScale = v, show: v => `${Math.round(v * 100)}%` },
   wspread: { get: p => p.wakeSpread, set: (p, v) => p.wakeSpread = v, show: v => `${Math.round(v * 100)}%` },
   lip:     { get: p => p.lipSharpness, set: (p, v) => p.lipSharpness = v, show: v => `${Math.round(v * 100)}%` },
@@ -26,6 +25,11 @@ const hot = self.claude && self.claude.hot;
 if (hot && hot.data && hot.data.p) saved = hot.data.p;
 const kept = {}; for (const k of KEEP) if (saved && saved[k] !== undefined) kept[k] = saved[k];
 if (kept.ropeEA === 120000) delete kept.ropeEA;   // the old default line, which stretched more than a real one: a saved copy of it gives way to the new default
+/* The one rider (rider-settings.js): the same sliders and the same saved values as on the cable page. They go to the
+   shared engine as they are (p.engine); the rider's weight is the boat core's own riderMass. */
+const rider = RiderSettings.read(C.engine.DEFAULTS); let stance = RiderSettings.stance();
+const riderEngine = () => { const o = { stance }; for (const k of RiderSettings.keys) if (k !== 'riderMass') o[k] = rider[k]; return o; };
+kept.riderMass = rider.riderMass; kept.engine = riderEngine();
 const sim = new C.Sim(kept);
 const p = sim.p;
 if (!C.BOATS[p.boat]) p.boat = 'g23';
@@ -40,7 +44,13 @@ function syncUI() {
   $('ballast').max = Math.round(C.BOATS[p.boat].maxBallast / LB / 50) * 50;
   p.ballast = Math.min(p.ballast, C.BOATS[p.boat].maxBallast);
   for (const id in S) { const v = S[id].get(p); $(id).value = v; $('o-' + id).textContent = S[id].show(+$(id).value, p); }
+  for (const r of RiderSettings.ROWS) { $('p-' + r[0]).value = rider[r[0]]; $('o-' + r[0]).textContent = RiderSettings.shown(r, rider[r[0]]); }
+  $('stance').textContent = stance > 0 ? 'Stance: regular' : 'Stance: goofy';
 }
+$('rider-tune').innerHTML = '<legend>Rider</legend>' + RiderSettings.ROWS.map(RiderSettings.rowHtml).join('');
+const applyRider = () => { p.riderMass = rider.riderMass; p.engine = riderEngine(); sim.retune(); RiderSettings.write(rider); };
+$('rider-tune').addEventListener('input', e => { const k = e.target.id.slice(2); if (!(k in rider)) return; rider[k] = +e.target.value; applyRider(); syncUI(); });
+$('stance').addEventListener('click', e => { stance = -stance; RiderSettings.setStance(stance); applyRider(); syncUI(); e.currentTarget.blur(); });
 for (const id in S) $(id).addEventListener('input', () => {
   S[id].set(p, +$(id).value); $('o-' + id).textContent = S[id].show(+$(id).value, p);
   if (id === 'rope') $('o-ea').textContent = S.ea.show(+$('ea').value, p);
@@ -49,7 +59,7 @@ for (const id in S) $(id).addEventListener('input', () => {
 });
 $('boat').addEventListener('change', () => { p.boat = $('boat').value; syncUI(); restart(); save(); });
 $('rocker').addEventListener('change', () => { p.boardRockerType = +$('rocker').value; syncUI(); restart(); save(); });   // boat boards come with either rocker line
-$('defaults').addEventListener('click', () => { for (const k of KEEP) p[k] = C.DEFAULTS[k]; syncUI(); restart(); save(); });
+$('defaults').addEventListener('click', () => { for (const k of KEEP) p[k] = C.DEFAULTS[k]; for (const k of RiderSettings.keys) rider[k] = C.engine.DEFAULTS[k]; applyRider(); syncUI(); restart(); save(); });
 
 /* input */
 const keys = {}; let pilot = null, slow = false, banner = null, best = null, toasts = [];
@@ -108,9 +118,10 @@ function slam(dt) {
     fx.burst(R.bx, R.by, wl, sim.s.vx, sim.s.vy, b);
   }
 }
+let paused = false; self.BoatGame = { pause(v) { paused = !!v; if (paused) for (const k in keys) keys[k] = false; }, restart: () => restart() };
 function frame(now) {
   requestAnimationFrame(frame);
-  const el = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  const el = paused ? 0 : Math.min(0.05, (now - last) / 1000 || 0); last = now;   // paused by the game's menu (the Wake shell)
   if (hitStop > 0) hitStop -= el; else acc += el * (slow ? 0.25 : 1);   // a hard slam freezes the game for an instant
   while (acc >= C.STEP) { sim.step(readInput(C.STEP)); acc -= C.STEP; }
   graph.push([sim.s.time, sim.s.tension]); while (graph.length && sim.s.time - graph[0][0] > 8) graph.shift();
@@ -264,7 +275,7 @@ const riderView = RiderView.create({ ctx: g, cam: riderCam, proj: P, groundAt: (
 const fx = WaterFX.create({ ctx: g, cam: riderCam, proj: P, levelAt: (x, y) => sim.surface(x, y) });
 function drawRider() {
   const tow = sim.towPoint();
-  riderView(sim.s, sim.ep, [tow.x, tow.y, tow.z], { stance: 1 });
+  riderView(sim.s, sim.ep, [tow.x, tow.y, tow.z], { stance });
 }
 
 /* heads up display: the cable page's HUD, panel for panel (Curtis: "Make the huds match, mirror cable"). Same places,
@@ -280,8 +291,18 @@ function hud(now) {
   g.save(); g.scale(big, big); g.translate(sf.l, sf.t);
   const s = sim.s, ep = sim.ep, o = sim.out, small = W < 560, hp = small ? 8 : 14, u = small ? 0.8 : 1, PANEL = 'rgba(8,32,41,.46)', full = pad.full;
   const loading = sim.onWater && !sim.fallen && (keys.P || pad.hold || (pilot && sim.rider.legRest < p.legStand - 0.05));
-  // Line tension: number, bar to the grip limit, and the last eight seconds.
-  const bw = Math.min(W * 0.36, 210), bx = hp, by = hp, slack = s.slack > 0.02;
+  // In the Wake game the ride shows a lean HUD, the same one as on cable: speed and the line at the top left, a small
+  // top view at the top right under the buttons. The full readouts are the telemetry, switched on in Settings.
+  const lean = !!(self.WakeHud && !self.WakeHud.telemetry), bw = Math.min(W * 0.36, 210), bx = hp, by = hp, slack = s.slack > 0.02, rw = small ? 100 : 124, rx = W - hp - rw;
+  const glow = on => { g.shadowColor = on ? 'rgba(4,20,26,.6)' : 'transparent'; g.shadowBlur = on ? 5 * big : 0; g.shadowOffsetY = on ? big : 0; };
+  if (lean) {
+    const spd = (Math.hypot(s.vx, s.vy) / MPH).toFixed(0), lw = Math.min(W * 0.26, 170), ly = by + 40 * u, top = ep.gripLimit * 1.05;
+    glow(true); text(spd, bx, by + 30 * u, 36 * u, HC.paper, 'left', 700); const sw = g.measureText(spd).width; text('MPH', bx + sw + 5, by + 30 * u, 12 * u, '#d7e4e8');
+    glow(false); g.fillStyle = 'rgba(6,26,33,.5)'; g.fillRect(bx, ly, lw, 7);
+    if (!slack) { g.fillStyle = tensionColor(s.tension); g.fillRect(bx, ly, lw * Math.min(1, s.tension / top), 7); }
+    g.fillStyle = HC.hot; g.fillRect(bx + lw * ep.gripLimit / top - 1, ly - 2, 2, 11);
+    glow(true); text(slack ? 'LINE SLACK' : 'LINE', bx, ly + 20 * u, 11 * u, slack ? '#ffb199' : '#d7e4e8'); glow(false);
+  } else {
   g.fillStyle = PANEL; g.fillRect(bx, by, bw, 76 * u);
   text('Line tension', bx + 8, by + 15 * u, 12 * u, '#c3d6dc');
   text(slack ? 'Slack' : Math.round(s.tension) + ' N', bx + 8, by + 42 * u, 26 * u, slack ? '#9fb4bd' : tensionColor(s.tension), 'left', 700);
@@ -296,7 +317,6 @@ function hud(now) {
   const rows = [['Speed', (Math.hypot(s.vx, s.vy) / MPH).toFixed(0) + ' mph'], ['Boat', (sim.boat.v / MPH).toFixed(0) + ' mph'],
                 ['Edge', Math.abs(s.edge / DEG).toFixed(0) + '°' + (Math.abs(s.edge) > 0.03 ? (s.edge > 0 ? ' right' : ' left') : '')],
                 ['Drag', Math.round(s.drag) + ' N'], [s.airborne ? 'Height' : 'Out from boat', s.airborne ? Math.max(0, s.zb).toFixed(2) + ' m' : Math.abs(sim.rider.ly).toFixed(1) + ' m']];
-  const rw = small ? 100 : 124, rx = W - hp - rw;
   g.fillStyle = PANEL; g.fillRect(rx, by, rw, (rows.length * 19 + 7) * u);
   rows.forEach((r, i) => { text(r[0], rx + 8, by + (19 + i * 19) * u, 12 * u, '#c3d6dc'); text(r[1], rx + rw - 8, by + (19 + i * 19) * u, 15 * u, HC.paper, 'right', 700); });
   // Gauges: leg load in body weights, and how far the legs are folded.
@@ -310,8 +330,9 @@ function hud(now) {
   });
   // Top view: tow point, rope and rider, with the two wake crests running back from the boat.
   // Full screen on a phone the thumb pads lie over the bottom corners, so the top view moves up beside the readouts.
-  const mw = small ? 74 : full ? 92 : 104, mx = full ? rx - 8 - mw : W - hp - mw, my = full ? by : H - hp - mw, sc = mw / 44;
-  g.fillStyle = PANEL; g.fillRect(mx, my, mw, mw);
+  }
+  const mw = lean ? (small ? 64 : 88) : small ? 74 : full ? 92 : 104, mx = lean ? W - hp - mw : full ? rx - 8 - mw : W - hp - mw, my = lean ? 60 : full ? by : H - hp - mw, sc = mw / 44;
+  g.fillStyle = lean ? 'rgba(8,32,41,.34)' : PANEL; g.fillRect(mx, my, mw, mw);
   const ox = mx + mw / 2, oy = my + 14;
   g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(ox, my + 4); g.lineTo(ox, my + mw - 4); g.stroke();
   g.save(); g.beginPath(); g.rect(mx, my, mw, mw); g.clip();
@@ -329,9 +350,9 @@ function hud(now) {
   g.fillStyle = HC.paper; g.fillRect(ox - 3, oy - 3, 6, 6);
   g.save(); g.translate(mpx, mpy); g.rotate(s.yaw - sim.yaw); g.fillStyle = HC.hot; g.fillRect(-2.5, -7, 5, 14); g.restore();
   g.restore();
-  text('Top view', mx + 6, my + mw - 7, 11 * u, '#a9c4cc', 'left', 500);
+  if (!lean) text('Top view', mx + 6, my + mw - 7, 11 * u, '#a9c4cc', 'left', 500);
   // Boat only: a cross-section of the wake where the rider is, in the same panel style, beside the top view.
-  const cw = !small && !full ? Math.min(190, W * 0.22) : 0;
+  const cw = !small && !lean && (!full || !pad.on && W > 900) ? Math.min(190, W * 0.22) : 0;
   if (cw) {
     const chh = 62, cx0 = mx - 8 - cw, cy0 = H - hp - chh, sb = o.s || 20, span = 11, mid = cy0 + 42, k = cw / (2 * span), vz = k * 1.6;
     g.fillStyle = PANEL; g.fillRect(cx0, cy0, cw, chh);
@@ -364,20 +385,21 @@ function hud(now) {
       }
     }
   }
-  else if (sim.t < 6 && !sim.fallen) notes.push([pad.on ? 'Edge out with your left thumb' : 'Click here, then edge out with A or D', HC.rope]);
+  else if (sim.t < 6 && !sim.fallen) notes.push([pad.on ? 'Edge out with your left thumb' : lean ? 'Edge out with A or D' : 'Click here, then edge out with A or D', HC.rope]);
   while (toasts.length && now - toasts[0].t > 5500) toasts.shift();
   {
     const room = full ? Math.max(180, W * 0.36) : W - mw - (cw ? cw + 8 : 0) - 3 * hp - 16, F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-    const rows = notes.map(n => ({ a: n[0], b: '', col: n[1], al: 1, fs: 14 * u }));
-    for (let q = toasts.length - 1; q >= 0; q--) { const o = toasts[q], age = (now - o.t) / 1000; rows.push({ a: o.a, b: o.b, col: HC.paper, al: Math.min(1, age / 0.15, 5.5 - age), fs: 11.5 * u }); }   // newest first, older ones under it
-    let y = full ? by + 76 * u + 6 : H - hp;   // full screen: under the line tension panel, clear of the left thumb; otherwise up from the bottom left corner
+    const rows = notes.map(n => ({ a: n[0], b: '', col: n[1], al: 1, fs: (lean ? 15 : 14) * u }));
+    for (let q = toasts.length - 1; q >= 0; q--) { const o = toasts[q], age = (now - o.t) / 1000; rows.push({ a: o.a, b: o.b, col: HC.paper, al: Math.min(1, age / 0.15, 5.5 - age), fs: (lean ? (q === toasts.length - 1 ? 17 : 13.5) : 11.5) * u }); }   // newest first, older ones under it
+    let y = lean ? by + 70 * u : full ? by + 76 * u + 6 : H - hp;   // full screen: under the line tension panel, clear of the left thumb; otherwise up from the bottom left corner
     for (const r of rows) {
       const h = r.fs * 1.5; g.font = `600 ${r.fs}px ${F}`; const wa = g.measureText(r.a).width;
       g.font = `500 ${r.fs * 0.9}px ${F}`; let sub = r.b; while (sub && wa + 8 + g.measureText(sub).width > room) sub = sub.includes(' · ') ? sub.slice(0, sub.lastIndexOf(' · ')) : '';
       const w = wa + (sub ? 8 + g.measureText(sub).width : 0) + 14, top = full ? y : y - h;
-      g.globalAlpha = Math.max(0, r.al); g.fillStyle = PANEL; g.fillRect(hp, top, w, h);
-      text(r.a, hp + 7, top + h * 0.72, r.fs, r.col); if (sub) { g.globalAlpha = Math.max(0, r.al) * 0.7; text(sub, hp + 7 + wa + 8, top + h * 0.72, r.fs * 0.9, r.col); }
-      g.globalAlpha = 1; y += (full ? 1 : -1) * (h + 3);
+      g.globalAlpha = Math.max(0, r.al); if (lean) glow(true); else { g.fillStyle = PANEL; g.fillRect(hp, top, w, h); }
+      const tx = lean ? hp : hp + 7;
+      text(r.a, tx, top + h * 0.72, r.fs, r.col, 'left', lean ? 700 : 600); if (sub) { g.globalAlpha = Math.max(0, r.al) * (lean ? 0.85 : 0.7); text(sub, tx + wa + 8, top + h * 0.72, r.fs * 0.9, r.col); }
+      g.globalAlpha = 1; glow(false); y += (full ? 1 : -1) * (h + 3);
     }
   }
   g.restore();

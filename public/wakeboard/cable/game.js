@@ -12,6 +12,8 @@
     two: 'https://www.nauticexpo.com/prod/industry-wake/product-194185-524617.html'
   };
   // key, label, min, max, step, unit, group, basis (S source, D derived, G guess), why, link
+  // The rider's own sliders are not in this list: they are RiderSettings.ROWS (rider-settings.js), shared with the boat
+  // page and saved once for both. They are added to SPEC below so everything here treats them like any other row.
   const SPEC = [
     ['cableSpeed', 'Cable speed', 20.1168, 45.0616, 0.804672, 'mph', 'Cable', 'S', 'Most common running speed is about 19 mph (31 km/h). Full-size cables run 0 to 36 mph. The slider moves in half miles per hour.', SRC.wiki],
     ['cableHeight', 'Cable height', 6, 12, 0.5, 'm', 'Cable', 'S', 'One maker gives 10 to 11 m, a general reference gives 7.9 to 9.1 m.', SRC.rixen],
@@ -25,11 +27,6 @@
     ['ropeLength', 'Rope length', 12, 22, 0.25, 'm', 'Rope', 'S', 'Cableski line is 18.25 m. Wakeboard rules ask for at least 17.80 m.', SRC.wake],
     ['ropeStretch', 'Rope stretch at 115 kg', 0.5, 8, 0.1, '%', 'Rope', 'D', 'Rule limits are 7% for standard line and 3.2% for low-stretch line.', SRC.ski],
     ['ropeDamping', 'Rope damping', 0, 0.6, 0.02, '', 'Rope', 'G', 'No figure found.'],
-    ['riderMass', 'Rider mass', 45, 110, 1, 'kg', 'Rider', 'G', 'Middle of the 54 to 95 kg bands for 142 to 147 cm boards.', SRC.lf],
-    ['popForce', 'Pop strength', 0, 1800, 20, 'N', 'Rider', 'G', 'Leg push above body weight. 800 N gives about 0.5 m off flat water.'],
-    ['legStiffness', 'Leg stiffness', 3000, 20000, 250, 'N/m', 'Rider', 'G', 'How stiffly the legs hold the riding height.'],
-    ['legDamping', 'Leg damping', 0.1, 1.2, 0.05, '', 'Rider', 'G', 'How much a landing is soaked up.'],
-    ['gripLimit', 'Grip limit', 800, 4000, 50, 'N', 'Rider', 'G', 'Line load that rips the handle away.'],
     ['boardLength', 'Board length', 1.2, 1.6, 0.01, 'm', 'Board', 'S', 'Cable boards on maker charts run 134 to 152 cm.', SRC.lf],
     ['boardWidth', 'Board width', 0.36, 0.48, 0.005, 'm', 'Board', 'G', 'Typical centre width. Not on the charts I could read.'],
     ['boardTrim', 'Nose-up angle', 2, 12, 0.5, '°', 'Board', 'G', 'A general explainer gives about 10° for towed boards.'],
@@ -40,13 +37,8 @@
     ['dragOnEdge', 'Drag, on edge', 0.05, 1.2, 0.01, '× load', 'Board', 'G', 'The spray wall. Sets how far out a held edge takes you.'],
     ['flatGrip', 'Flat board grip', 0, 0.6, 0.01, '', 'Board', 'G', 'Sideways hold from fins and channels.'],
     ['catchSlip', 'Edge catch speed', 0.5, 6, 0.1, 'm/s', 'Board', 'G', 'Sideways slide onto the low rail that trips the board.'],
-    ['surfaceSpin', 'Spin speed on water', 2, 9, 0.5, 'rad/s', 'Rider', 'G', 'How fast a finless cable board turns on the water while a spin is held.'],
-    ['catchGrace', 'Edge catch delay', 0.1, 1, 0.05, 's', 'Rider', 'G', 'How long the board can sit across the travel with nothing held before the edge bites.'],
-    ['pressTrim', 'Press angle', 4, 24, 1, '°', 'Rider', 'G', 'How far the free end comes up when the rider is fully poked out over the nose or tail.'],
     ['boardFlex', 'Board flex in a press', 0, 35, 1, 'deg', 'Board', 'G', 'The most the board can hinge at the pressed foot. In a press that end lies flat on the surface and the rest of the board lifts.'],
     ['boardRocker', 'Rocker', 0, 0.1, 0.005, 'm', 'Board', 'G', 'Tips above the middle. The board rocks on this curve on a box.'],
-    ['rampAbsorb', 'Knees give on a ramp', 0, 0.3, 0.01, 's', 'Rider', 'G', 'How much the legs fold as a rail ramp comes up, so the board stays on it.'],
-    ['ollieKick', 'Ollie tail stamp', 0, 26, 1, '°', 'Rider', 'G', 'How far the nose snaps up when you let go of a crouch on the water. More gives a higher ollie.'],
     ['featureOut', 'Features out from cable', 3, 13, 0.5, 'm', 'Features', 'G', 'How far out from the cable line the kickers and rails sit. Further out means a harder edge and more line load to reach them.'],
     ['kickerHeight', 'Spine height', 0.6, 2.2, 0.05, 'm', 'Features', 'G', 'Height of the ridge above the water. Taller throws you higher and lands harder.'],
     ['kickerLength', 'Spine length, each side', 3.5, 10, 0.1, 'm', 'Features', 'G', 'The way up and the way down are each this long. Shorter is steeper for the same height.'],
@@ -60,7 +52,8 @@
     ['lockOn', 'Lock-on strength', 0, 1, 0.05, '', 'Assists', 'G', 'Game assist. Pulls the hips over the rail for the first half second.'],
     ['lineUp', 'Line-up help', 0, 1, 0.05, '', 'Assists', 'G', 'Game assist. With no steer held, eases onto the next feature once you are within 4.5 m of its line.']
   ];
-  const BASIS = { S: 'Sourced', D: 'Derived', G: 'Guess' };
+  SPEC.unshift(...RiderSettings.ROWS);
+  const BASIS = { S: 'Sourced', D: 'Derived', G: 'Guess' }, RIDER = new Set(RiderSettings.keys);
   const KEY = 'cable-greybox-v1';
   const $ = id => document.getElementById(id);
   const fmt = (v, step) => (+v).toFixed((String(step).split('.')[1] || '').length);
@@ -71,7 +64,8 @@
   const load = o => { if (o && (o.twoTower === 0 || o.twoTower === 1)) { params.twoTower = o.twoTower; params.circle = o.circle === 1 && !o.twoTower ? 1 : 0; } for (const r of SPEC) if (!(r[0] === 'towerSpan' && o?.layout !== 2) && !(r[0] === 'boardFlex' && o?.[r[0]] < 1) && typeof o?.[r[0]] === 'number' && isFinite(o[r[0]])) params[r[0]] = Math.min(r[3], Math.max(r[2], o[r[0]])); };
   try { load(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   load(window.claude?.hot?.data);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(tuned())); } catch (e) {} };
+  Object.assign(params, RiderSettings.read(P.DEFAULTS));   // the one rider: the same saved values behind the boat
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(tuned())); } catch (e) {} RiderSettings.write(params); };
   const tuned = () => Object.assign(Object.fromEntries(SPEC.map(r => [r[0], params[r[0]]])), { twoTower: params.twoTower, circle: params.circle, layout: 2 });
   window.claude?.hot?.snapshot?.(tuned);
 
@@ -80,8 +74,7 @@
   let corners = [];                                    // full circle: where the corner pulleys are
   // Run log: the last five jumps, slides and falls, newest first. Text is built here from numbers only.
   const VIEWS = [['chase', 0, 8.5], ['side', Math.PI / 2, 6], ['front', Math.PI, 6.5], ['three quarter', Math.PI * 0.3, 6.5]]; let view = 0;
-  let stance = 1;                                                        // 1 regular (left foot forward), -1 goofy
-  try { if (localStorage.getItem('cable-stance') === 'goofy') stance = -1; } catch (e) {}
+  let stance = RiderSettings.stance();                                   // 1 regular (left foot forward), -1 goofy; one saved stance for cable and boat
   const showStance = () => { const el = $('stance'); if (el) el.textContent = stance > 0 ? 'Stance: regular' : 'Stance: goofy'; };
   const runLog = []; let shownFall = false, shownPasses = 0, manualFor = 0, manualNose = false, manualPeak = 0, shownSurf = 0;
   function note(html, cls) { runLog.unshift([cls || '', html]); runLog.length = Math.min(runLog.length, 5); const el = $('log'); if (el) el.innerHTML = runLog.map(([c, t]) => `<li class="${c}">${t}</li>`).join(''); }
@@ -151,7 +144,7 @@
   $('restart').addEventListener('click', () => { reset(); setPaused(false); });
   $('pause').addEventListener('click', () => setPaused(!paused));
   $('viewcam').addEventListener('click', e => { view = (view + 1) % VIEWS.length; e.currentTarget.textContent = 'View: ' + VIEWS[view][0]; e.currentTarget.blur(); });
-  $('stance').addEventListener('click', e => { stance = -stance; try { localStorage.setItem('cable-stance', stance > 0 ? 'regular' : 'goofy'); } catch (err) {} showStance(); e.currentTarget.blur(); });
+  $('stance').addEventListener('click', e => { stance = -stance; RiderSettings.setStance(stance); showStance(); e.currentTarget.blur(); });
   showStance();
 
   // ---- Camera and projection ------------------------------------------------------
@@ -443,8 +436,19 @@
   const text = (t, x, y, size, color, align, weight) => { ctx.font = `${weight || 600} ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`; ctx.textAlign = align || 'left'; ctx.fillStyle = color; ctx.fillText(t, x, y); };
   function drawHud() {
     const s = state, p = params, small = W < 560, pad = small ? 8 : 14, u = small ? 0.8 : 1, PANEL = 'rgba(8,32,41,.46)';   // small, see-through panels kept to the corners
-    // Line tension: number, bar to the grip limit, and the last eight seconds.
-    const bw = Math.min(W * 0.36, 210), bx = pad, by = pad;
+    // In the Wake game the ride shows a lean HUD (Curtis: "Use game hud theory"): speed and the line at the top left,
+    // a small map at the top right under the buttons, and nothing over the rider or the water ahead. The full
+    // readouts below are the telemetry, switched on in Settings. Standing alone, this page always shows them.
+    const lean = !!(self.WakeHud && !self.WakeHud.telemetry), by = pad, bx = pad, bw = Math.min(W * 0.36, 210), rw = small ? 100 : 124, rx = W - pad - rw;
+    const glow = on => { ctx.shadowColor = on ? 'rgba(4,20,26,.6)' : 'transparent'; ctx.shadowBlur = on ? 5 : 0; ctx.shadowOffsetY = on ? 1 : 0; };
+    if (lean) {
+      const spd = (Math.hypot(s.vx, s.vy) * 3.6 / MPH).toFixed(0), slack = s.slack > 0.02, lw = Math.min(W * 0.26, 170), ly = by + 40 * u, top = p.gripLimit * 1.05;
+      glow(true); text(spd, bx, by + 30 * u, 36 * u, C.paper, 'left', 700); const sw = ctx.measureText(spd).width; text('MPH', bx + sw + 5, by + 30 * u, 12 * u, '#d7e4e8');
+      glow(false); ctx.fillStyle = 'rgba(6,26,33,.5)'; ctx.fillRect(bx, ly, lw, 7);
+      if (!slack) { ctx.fillStyle = tensionColor(s.tension); ctx.fillRect(bx, ly, lw * Math.min(1, s.tension / top), 7); }
+      ctx.fillStyle = C.hot; ctx.fillRect(bx + lw * p.gripLimit / top - 1, ly - 2, 2, 11);
+      glow(true); text(slack ? 'LINE SLACK' : 'LINE', bx, ly + 20 * u, 11 * u, slack ? '#ffb199' : '#d7e4e8'); glow(false);
+    } else {
     ctx.fillStyle = PANEL; ctx.fillRect(bx, by, bw, 76 * u);
     text('Line tension', bx + 8, by + 15 * u, 12 * u, '#c3d6dc');
     text(s.slack > 0.02 ? 'Slack' : Math.round(s.tension) + ' N', bx + 8, by + 42 * u, 26 * u, s.slack > 0.02 ? '#9fb4bd' : tensionColor(s.tension), 'left', 700);
@@ -458,7 +462,6 @@
     // Speed, edge, height.
     const rows = [['Speed', (Math.hypot(s.vx, s.vy) * 3.6 / MPH).toFixed(0) + ' mph'], ['Edge', Math.abs(s.edge / DEG).toFixed(0) + '°' + (Math.abs(s.edge) > 0.03 ? (s.edge > 0 ? ' right' : ' left') : '')],
                   ['Drag', Math.round(s.drag) + ' N'], [s.airborne ? 'Height' : 'Out from cable', s.airborne ? Math.max(0, s.zb).toFixed(2) + ' m' : Math.abs(p.circle ? -(s.x - s.px) * Math.sin(s.pa) + (s.y - s.py) * Math.cos(s.pa) : s.y).toFixed(1) + ' m']];
-    const rw = small ? 100 : 124, rx = W - pad - rw;
     ctx.fillStyle = PANEL; ctx.fillRect(rx, by, rw, (rows.length * 19 + 7) * u);
     rows.forEach((r, i) => { text(r[0], rx + 8, by + (19 + i * 19) * u, 12 * u, '#c3d6dc'); text(r[1], rx + rw - 8, by + (19 + i * 19) * u, 15 * u, C.paper, 'right', 700); });
     // Gauges from the demo: leg load in body weights, and how far the legs are folded.
@@ -472,8 +475,9 @@
     });
     // Top view: carrier, rope and rider, so the angle out from the cable is readable.
     // Full screen on a phone the thumb pads lie over the bottom corners, so the top view moves up beside the readouts.
-    const full = thumbs.full, mw = small ? 74 : full ? 92 : 104, mx = full ? rx - 8 - mw : W - pad - mw, my = full ? by : H - pad - mw, sc = mw / 44;
-    ctx.fillStyle = PANEL; ctx.fillRect(mx, my, mw, mw);
+    }
+    const full = thumbs.full, mw = lean ? (small ? 64 : 88) : small ? 74 : full ? 92 : 104, mx = lean ? W - pad - mw : full ? rx - 8 - mw : W - pad - mw, my = lean ? 60 : full ? by : H - pad - mw, sc = mw / 44;
+    ctx.fillStyle = lean ? 'rgba(8,32,41,.34)' : PANEL; ctx.fillRect(mx, my, mw, mw);
     const ox = mx + mw / 2, oy = my + 14;
     ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ox, my + 4); ctx.lineTo(ox, my + mw - 4); ctx.stroke();
     if (p.circle && corners.length) {
@@ -488,7 +492,7 @@
       ctx.strokeStyle = tensionColor(s.tension); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(s.cx), Y(s.cy)); ctx.lineTo(X(s.x), Y(s.y)); ctx.stroke();
       ctx.fillStyle = C.paper; ctx.fillRect(X(s.cx) - 2.5, Y(s.cy) - 2.5, 5, 5);
       ctx.fillStyle = C.hot; ctx.beginPath(); ctx.arc(X(s.x), Y(s.y), 3, 0, 7); ctx.fill();
-      text('Lap map', mx + 6, my + 13 * u, 11 * u, '#a9c4cc', 'left', 500);
+      if (!lean) text('Lap map', mx + 6, my + 13 * u, 11 * u, '#a9c4cc', 'left', 500);
     } else if (p.twoTower) {
       // Whole lake: tower A at the bottom, tower B at the top, so the next turn can be timed.
       const ta = s.endA - p.endMargin, tb = s.endB + p.endMargin, k2 = (mw - 30) / (tb - ta), Y = x => my + mw - 16 - (x - ta) * k2;
@@ -498,13 +502,13 @@
       ctx.strokeStyle = tensionColor(s.tension); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cxp, cyp); ctx.lineTo(rxp, ryp); ctx.stroke();
       ctx.fillStyle = C.paper; ctx.fillRect(cxp - 2.5, cyp - 2.5, 5, 5);
       ctx.fillStyle = C.hot; ctx.beginPath(); ctx.arc(rxp, ryp, 3, 0, 7); ctx.fill();
-      text('Tower to tower', mx + 5, my + 11 * u, 10 * u, '#c3d6dc', 'left', 500);
+      if (!lean) text('Tower to tower', mx + 5, my + 11 * u, 10 * u, '#c3d6dc', 'left', 500);
     } else {
     const px = ox + (s.y - s.cy) * sc, py = oy + (s.cx - s.x) * sc;
     ctx.strokeStyle = tensionColor(s.tension); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ox + s.cy * sc, oy); ctx.lineTo(px, py); ctx.stroke();
     ctx.fillStyle = C.paper; ctx.fillRect(ox + s.cy * sc - 3, oy - 3, 6, 6);
     ctx.save(); ctx.translate(px, py); ctx.rotate(s.yaw); ctx.fillStyle = C.hot; ctx.fillRect(-2.5, -7, 5, 14); ctx.restore();
-    text('Top view', mx + 6, my + mw - 7, 11 * u, '#a9c4cc', 'left', 500);
+    if (!lean) text('Top view', mx + 6, my + mw - 7, 11 * u, '#a9c4cc', 'left', 500);
     }
     // Messages.
     if (s.fallen) { text(s.fallen, W / 2, H * 0.4, 34 * u, C.paper, 'center', 700); text(thumbs.on ? 'Tap Restart' : 'Press R or Restart', W / 2, H * 0.4 + 26 * u, 16 * u, '#d7e4e8', 'center'); }
@@ -516,7 +520,7 @@
       ctx.fillStyle = '#eeeee8'; ctx.fillRect(bx + bw / 2 - bw * rw2 / half / 4, by, bw * rw2 / half / 2, 8);
       ctx.fillStyle = C.hot; ctx.fillRect(bx + bw / 2 + Math.max(-1, Math.min(1, flip * s.railOff / half)) * bw / 2 - 3, by - 3, 6, 14);
     }
-    if (paused) text('Paused', W / 2, H * 0.3, 30 * u, C.paper, 'center', 700);
+    if (paused && !lean) text('Paused', W / 2, H * 0.3, 30 * u, C.paper, 'center', 700);
     // Action notices sit on the bottom left edge (Curtis), out of the rider's way: what to do now in rope yellow,
     // and under it what just happened. Long results break into lines so they stay beside the top view.
     const notes = [];
@@ -533,17 +537,20 @@
     {
       // Small stacked toasts (Curtis): each result adds one and never wipes the one before.
       const room = full ? Math.max(180, W * 0.36) : W - mw - 3 * pad - 16, F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-      const rows = notes.map(n => ({ a: n[0], b: '', col: n[1], al: 1, fs: 14 * u }));
-      for (let q = toasts.length - 1; q >= 0; q--) { const o = toasts[q]; rows.push({ a: o.a, b: o.b, col: C.paper, al: Math.min(1, (o.life - o.t) / 0.15, o.t), fs: 11.5 * u }); }   // newest first, older ones under it
+      const rows = notes.map(n => ({ a: n[0], b: '', col: n[1], al: 1, fs: (lean ? 15 : 14) * u }));
+      // Lean: the trick's name reads first, with its height, time and spin; the take-off and landing loads are telemetry.
+      const brief = b => lean ? b.split(' · ').filter(t => !/^(take-off|landing|line peaked)/.test(t)).join(' · ') : b;
+      for (let q = toasts.length - 1; q >= 0; q--) { const o = toasts[q]; rows.push({ a: o.a, b: brief(o.b), col: C.paper, al: Math.min(1, (o.life - o.t) / 0.15, o.t), fs: (lean ? (q === toasts.length - 1 ? 17 : 13.5) : 11.5) * u }); }   // newest first, older ones under it
       const lift = small && s.onFeature === 2 && !s.fallen ? 24 * u + 24 : 0;   // on a phone the balance bar has the corner while on a rail
-      let y = full ? by + 76 * u + 6 : H - pad - lift;   // full screen: under the line tension panel, clear of the left thumb
+      let y = lean ? by + 70 * u : full ? by + 76 * u + 6 : H - pad - lift;   // full screen: under the line tension panel, clear of the left thumb
       for (const r of rows) {
         const h = r.fs * 1.5; ctx.font = `600 ${r.fs}px ${F}`; const wa = ctx.measureText(r.a).width;
         ctx.font = `500 ${r.fs * 0.9}px ${F}`; let sub = r.b; while (sub && wa + 8 + ctx.measureText(sub).width > room) sub = sub.includes(' · ') ? sub.slice(0, sub.lastIndexOf(' · ')) : '';
         const w = wa + (sub ? 8 + ctx.measureText(sub).width : 0) + 14, top = full ? y : y - h;
-        ctx.globalAlpha = Math.max(0, r.al); ctx.fillStyle = PANEL; ctx.fillRect(pad, top, w, h);
-        text(r.a, pad + 7, top + h * 0.72, r.fs, r.col); if (sub) { ctx.globalAlpha = Math.max(0, r.al) * 0.7; text(sub, pad + 7 + wa + 8, top + h * 0.72, r.fs * 0.9, r.col); }
-        ctx.globalAlpha = 1; y += (full ? 1 : -1) * (h + 3);
+        ctx.globalAlpha = Math.max(0, r.al); if (lean) glow(true); else { ctx.fillStyle = PANEL; ctx.fillRect(pad, top, w, h); }
+        const tx = lean ? pad : pad + 7;
+        text(r.a, tx, top + h * 0.72, r.fs, r.col, 'left', lean ? 700 : 600); if (sub) { ctx.globalAlpha = Math.max(0, r.al) * (lean ? 0.85 : 0.7); text(sub, tx + wa + 8, top + h * 0.72, r.fs * 0.9, r.col); }
+        ctx.globalAlpha = 1; glow(false); y += (full ? 1 : -1) * (h + 3);
       }
     }
   }

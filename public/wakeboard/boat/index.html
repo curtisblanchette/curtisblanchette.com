@@ -37,6 +37,11 @@ input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
 dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0;font-variant-numeric:tabular-nums}
 dd{margin:0;text-align:end;font-weight:600}
 small{color:var(--soft);font-size:13px;display:block;margin-top:10px}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:4px 12px 12px}
+legend{font:600 20px "Barlow Condensed",sans-serif;padding:0 6px}
+label span{font-weight:500}
+label i{font-style:normal;font-size:12px;font-weight:600;border-radius:3px;padding:1px 5px;white-space:nowrap}
+.bS{background:#bfe8d2;color:#0b3a26}.bD{background:#cfe1f7;color:#10305c}.bG{background:#ffd9cf;color:#6b1c08}
 </style>
 </head>
 <body>
@@ -49,33 +54,40 @@ small{color:var(--soft);font-size:13px;display:block;margin-top:10px}
 <div id="stage">
 <canvas id="view" width="1280" height="800" tabindex="0" aria-label="Wakeboarder behind a boat, seen from behind"></canvas>
 </div>
-<div class="bar"><button id="reset">Restart run</button><button id="dup" class="go">Double up</button><button id="slow">Slow motion: off</button></div>
+<div class="bar"><button id="reset">Restart run</button><button id="dup" class="go">Double up</button><button id="slow">Slow motion: off</button><button id="stance">Stance: regular</button></div>
 <p class="keys tp-only"><b>Double up:</b> tap Double up and the boat draws a P: it loops round toward your side and comes back across its own wake. The old wake is still in the water as sets of three rollers lying across your path. Start your edge as the boat hits the second roller and meet a roller at the wake: where the two cross they stack into a peak, and that is the double up. The third roller is the steepest. Left thumb steers: slide sideways to lean on an edge, a little for a light edge. Push up or down to shift your weight to the nose or tail. Right thumb: hold to bend your knees, let go to pop. Hold a spin button through the pop to pull a spin off the wake; it only comes off a tight line, so cut in hard first. <b>The flick:</b> while holding the right thumb down, slide it and let go. The way it slides is the throw: sideways is a spin, down is a back flip, up is a front flip, a diagonal is both. Keep the left thumb on its edge through the take-off for a backroll; let go of the edge just before it for a tantrum. Up gives a front roll, or a front flip off a held heelside edge. Once in the air, put the right thumb back down to tuck and turn faster, and lift it to open up and slow down for the landing. <b>Raley:</b> no flick. Cut hard, hold the left thumb down and back and pop: the rider lays out. Ease the thumb forward again to bring the board back under before you land. <b>Spin in the air:</b> once you are off the water, push the left thumb sideways and hold it to pull a spin that way, and let go to stop it. The thumb has to come back to the middle first, so an edge still held from the cut does not spin you. Do it during a flip for a mobe.</p>
 <p class="keys tp-hide"><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> lean on an edge. Hold <kbd>Space</kbd> to bend your knees and let go to pop. <kbd>W</kbd> <kbd>S</kbd> shift weight to the nose or tail. Hold <kbd>Q</kbd> or <kbd>E</kbd> through the pop to pull a spin off the wake: it only comes off a tight line, so the harder the cut the faster the spin, and the board keeps turning in the air until you let go and open up. Handle passes happen by themselves. Hold <kbd>Z</kbd> or <kbd>X</kbd> through the pop to throw a back flip or a front flip: with the edge held it is a backroll, with the edge let go a tantrum. Hold <kbd>Space</kbd> in the air to tuck and turn faster. For a raley, cut hard holding <kbd>S</kbd> and pop, then let go of <kbd>S</kbd> to bring the board back under. <kbd>R</kbd> restarts. <kbd>U</kbd> or the Double up button sends the boat round to cross its own wake: it draws a P, looping round toward your side and back across. The old wake is still in the water as sets of three rollers lying across your path. Start your edge as the boat hits the second roller and meet a roller at the wake: where the two cross they stack into a peak. The third roller is the steepest. Click the view first so it takes the keys. In the air, let go of the edge, then push it sideways again and hold to pull a spin (with a flip, that is a mobe).</p>
 </section>
 <aside>
-<h2>Boat and rope</h2>
+<div id="tune">
+<fieldset id="rider-tune"></fieldset>
+<fieldset><legend>Boat and rope</legend>
 <label>Boat<select id="boat"><option value="g23">Nautique G23</option><option value="t250">Axis T250</option></select></label>
-<label>Board rocker<select id="rocker"><option value="1">Three-stage: flat middle, kicked tips, pops straight up</option><option value="0">Continuous: one smooth curve, carries further</option></select></label>
 <label>Boat speed<output id="o-speed"></output><input type="range" id="speed" min="14" max="28" step="0.5"></label>
-<label>Rope length<output id="o-rope"></output><input type="range" id="rope" min="50" max="90" step="1"></label>
 <label>Ballast<output id="o-ballast"></output><input type="range" id="ballast" min="0" max="3600" step="50"></label>
-<label>Rider weight<output id="o-rider"></output><input type="range" id="rider" min="45" max="115" step="1"></label>
-<h2>Right now</h2>
-<dl id="now"></dl>
-<h2>Feel</h2>
+<label>Rope length<output id="o-rope"></output><input type="range" id="rope" min="50" max="90" step="1"></label>
+<label>Rope stretch<output id="o-ea"></output><input type="range" id="ea" min="30" max="300" step="10"></label>
+</fieldset>
+<fieldset><legend>Board</legend>
+<label>Board rocker<select id="rocker"><option value="1">Three-stage: flat middle, kicked tips, pops straight up</option><option value="0">Continuous: one smooth curve, carries further</option></select></label>
+<label>Lean push<output id="o-bite"></output><input type="range" id="bite" min="0.4" max="1" step="0.05"></label>
+</fieldset>
+<fieldset><legend>Wake</legend>
 <label>Wake size<output id="o-wsize"></output><input type="range" id="wsize" min="0.5" max="1.6" step="0.05"></label>
 <label>Wake width<output id="o-wspread"></output><input type="range" id="wspread" min="0.6" max="1.2" step="0.05"></label>
 <label>Lip sharpness<output id="o-lip"></output><input type="range" id="lip" min="0.6" max="1.5" step="0.05"></label>
 <label>Double up peak<output id="o-dpeak"></output><input type="range" id="dpeak" min="0" max="2" step="0.1"></label>
-<label>Lean push<output id="o-bite"></output><input type="range" id="bite" min="0.4" max="1" step="0.05"></label>
-<label>Rope stretch<output id="o-ea"></output><input type="range" id="ea" min="30" max="300" step="10"></label>
-<div class="bar"><button id="defaults">Back to defaults</button></div>
-<small>Boat sizes, weights and the wake's height come from published figures. The feel sliders are guesses to tune by riding.</small>
+</fieldset>
+</div>
+<div class="bar tools"><button id="defaults">Back to defaults</button></div>
+<h2>Right now</h2>
+<dl id="now"></dl>
+<small>Boat sizes, weights and the wake's height come from published figures. The rider's sliders are the same ones as on the cable, saved once for both. The rest are guesses to tune by riding.</small>
 </aside>
 </main>
 <script src="physics.js"></script>
 <script src="wake-core.js"></script>
+<script src="rider-settings.js"></script>
 <script src="touch.js"></script>
 <script src="rider-view.js"></script>
 <script src="water-fx.js"></script>
