@@ -11,6 +11,16 @@
  *   - Numbers: 0.MINOR.PATCH. New things to ride or do raise MINOR; a release of fixes only raises PATCH.
  */
 self.WakeReleases = [
+  { version: '0.4.0', date: '2026-12-30',
+    features: [
+      'Wrap control: on a hard toeside cut, let the edge off for a moment and set it again to switch between the tucked hold and the wrapped hold. It is no longer random.',
+      'Blind landings: a backside spin that lands a half turn round is ridden away with the handle behind the back in the rear hand.'
+    ],
+    fixes: [
+      'On a hard toeside edge the handle is held low at the front of the lead hip, not round by the lower back.',
+      'Double up: the boat turns away, runs straight, then makes a U-turn back across its wake, so it is running straight for a few seconds before the first rollers reach you.',
+      'Double up: the rider soaks up the rollers with his legs only. The whole-body pump is gone, so riding the first two rollers and timing the third is back in your hands.'
+    ] },
   { version: '0.3.0', date: '2026-12-30',
     features: [
       'Boat double up: press Double up (U on a keyboard) and the driver loops back across the boat\'s own wake. The old wake comes at you as three rollers. The rider pumps over them with his whole body and stays on the water, so you can hold your cut through the first two and pop off the third, the biggest air in the game.',

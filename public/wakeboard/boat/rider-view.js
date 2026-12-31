@@ -376,7 +376,7 @@
     const gone = fallen && (s.fallen === 'Handle ripped away' || s.fallTime > 0.15);
     // Handle: out along the rope at arm's length, lower and closer in a crouch, at the lead hip on a toeside. Never
     // further than straight arms can hold it, never inside the chest.
-    let handle, cT = 1, sT = 0, spinAct = 0, backK = 0, backS = 1, hard = 0, wrapK = 0, leadPt = null, wrapVia = null;
+    let handle, cT = 1, sT = 0, spinAct = 0, backK = 0, backS = 1, hard = 0, wrapK = 0, blindK = 0, leadPt = null, wrapVia = null;
     const DEGV = Math.PI / 180, uhn = Math.hypot(u[0], u[1]) || 1, uh = [u[0] / uhn, u[1] / uhn, 0];   // the way to the cable, level
     if (gone) handle = add(car, [-1, 0, -1.2], Math.min(p.ropeLength, 4 + s.fallTime * 6));
     else {
@@ -399,12 +399,13 @@
       // turn so the far one comes forward and its arm reaches across in front of the belly. Flat or on a light edge
       // the far hand can come off.
       hard = clamp01((toe - 0.55) / 0.35);
-      if (backK > 0) handle = mix(handle, add(add(add(seat, spine, 0.1 + (p.toeTuckOld ? 0.02 : -0.1) * hard), sa, backS * (0.25 + (p.toeTuckOld ? -0.05 : 0.02) * hard)), cf, 0.03 + (p.toeTuckOld ? 0.1 : -0.05) * hard), backK);   // Curtis, 2026-12-30: "Review the hard toeside edge. His arms look stupid": the handle was held out in front of the belly with the rope coming from behind him, so the rope ran through his body. Tucked it sits at the side of the lead hip, where the rope clears his back
+      if (backK > 0) handle = mix(handle, add(add(add(seat, spine, 0.1 + (p.toeTuckOld ? 0.02 : -0.08) * hard), sa, backS * (0.25 + (p.toeTuckOld ? -0.05 : -0.01) * hard)), cf, 0.03 + (p.toeTuckOld ? 0.1 : 0.09) * hard), backK);   // Curtis, later the same day: "On a hard toe edge the riders handle and hands end up in his lower back": it had been put beside and just behind the hip. It is at the front of the lead hip, low   // Curtis, 2026-12-30: "Review the hard toeside edge. His arms look stupid": the handle was held out in front of the belly with the rope coming from behind him, so the rope ran through his body. Tucked it sits at the side of the lead hip, where the rope clears his back
       // Or the same hard edge is held wrapped: the handle in the small of the back towards the far hip, in the far
       // hand, with the near hand off. Which of the two is picked once as the hard edge starts and kept until it ends.
       // THE ONE PLACE THAT CHOOSES: a wrap control only has to set s.wrapHold (true or false); until there is one it is random.
       const hardBack = clamp01((-cT - 0.1) / 0.4) > 0.5 && leanSide > 0.3 && !fallen;
-      if (hardBack && !rig.hardBack) rig.wrapPick = s.wrapHold !== undefined ? !!s.wrapHold : Math.random() < 0.5;
+      rig.wrapPick = !!s.wrapHold;   // Curtis, 2026-12-30: not random. The engine switches s.wrapHold when the edge is let off briefly on the cut
+      if (hardBack) s.toeBackT = s.time;
       rig.hardBack = hardBack;
       const wrapRaw = ease('wrapK', rig.wrapPick ? 1 : 0, 0.12) * backK * hard;
       // Curtis: holding the crouch while wrapped keeps the wrap on through the cut that follows. It lets go once the
@@ -418,8 +419,11 @@
       // back to the handle, which the back hand holds behind the far hip.
       leadPt = add(add(add(seat, spine, 0.12), sa, backS * 0.26), cf, -0.04 + 0.14 * clamp01((cT + 0.2) / 0.6));
       wrapVia = add(add(add(seat, spine, 0.13), sa, backS * 0.2), cf, -0.14);
-      if (wrapK > 0) handle = mix(handle, add(add(add(seat, spine, 0.14), cf, -0.14), sa, -backS * 0.18), wrapK);
-      const tw = 0.6 * backK * hard * (1 - wrapK), twc = Math.cos(tw), tws = Math.sin(tw) * Math.max(-1, Math.min(1, backS * 3)), shW = [sa[0] * twc - cf[0] * tws, sa[1] * twc - cf[1] * tws, 0];
+      // Blind: the same place behind the back, in the rear hand alone, with the lead hand off (not on the line).
+      if (s.blind && !s.airborne && (wrapK > 0.6 || cT > 0.45 || heel > 0.7)) s.blind = false;   // the wrap has taken it over, or he has turned to face the rope
+      blindK = ease('blindK', s.blind && !fallen ? 1 : 0, s.blind ? 0.1 : 0.16) * (1 - wrapK);
+      if (wrapK + blindK > 0) handle = mix(handle, add(add(add(seat, spine, 0.14), cf, -0.14), sa, -backS * 0.18), Math.min(1, wrapK + blindK));
+      const tw = 0.6 * backK * hard * (1 - wrapK) * (1 - blindK), twc = Math.cos(tw), tws = Math.sin(tw) * Math.max(-1, Math.min(1, backS * 3)), shW = [sa[0] * twc - cf[0] * tws, sa[1] * twc - cf[1] * tws, 0];
       shA = add(sho, shW, SHOULDER); shB = add(sho, shW, -SHOULDER);
       const round = spinAct * clamp01((0.8 - cT) / 0.5);
       const behind = ease('behind', round, 0.06);
@@ -456,6 +460,7 @@
         const d = sub(hub, sho), dn = len(d), reach = (UPPER + FORE - 0.02) + (p.hubReach || (s.flipPerp ? 0.3 : 0));   // beside the hip it is held in the near hand, which reaches further than the middle of the shoulders does if (dn > reach) hub = add(sho, unit(d), reach);
         handle = mix(handle, hub, k); wrapK *= 1 - k;
       } }
+    if (handle && p.dbgHandle) { const dh = sub(handle, seat), dt = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; s.dbgH = { f: dt(dh, cf), sd: dt(dh, sa), up: dt(dh, spine), backK, backS, hard, wrapK, blindK, toe, cT, sT, spinAct }; }
     s.wrapNow = wrapK > 0.5;   // told to the engine only so a trick thrown from a wrap can be named as one
     const col = tensionColor(s.tension), ropeFrom = wrapK > 0 && leadPt ? mix(handle, leadPt, wrapK) : handle;   // wrapped, the line to the cable leaves from the lead hand
     if (s.slack > 0.02 && !gone) {                                        // slack rope sags
@@ -483,15 +488,16 @@
     // once the rope is in front again. Nothing is pressed for this: it follows from where the rope is.
     const frontBoth = 1 - spinAct * (1 - clamp01((cT - 0.25) / 0.45));
     const gripOf = out => Math.max(frontBoth, clamp01(0.5 + out * sT * 2.4));
-    const bk = backK * (1 - wrapK), ba = unit([sa[0] * (1 - bk) - cf[0] * backS * bk, sa[1] * (1 - bk) - cf[1] * backS * bk, 0]);   // the way the bar lies, lead hand's end first
+    const bk = backK * (1 - wrapK) * (1 - blindK), ba = unit([sa[0] * (1 - bk) - cf[0] * backS * bk, sa[1] * (1 - bk) - cf[1] * backS * bk, 0]);   // the way the bar lies, lead hand's end first
     const want = {};
     const arm = sh => {
       const out = sh === shA ? 1 : -1, gk = out > 0 ? 'gripA' : 'gripB', gw = gripOf(out), grip = gone ? 1 : ease(gk, gw, !s.airborne && gw > (rig[gk] === undefined ? 1 : rig[gk]) ? 0.11 : 0.035)   /* on the water a free hand comes back to the handle unhurried */, two = gone ? 1 : Math.min(1, frontBoth + (1 - Math.abs(sT) * 2.4 > 0 ? 1 - Math.abs(sT) * 2.4 : 0));
-      let hand = gone ? add(add(sh, spine, -0.5), cf, 0.15) : add(handle, ba, out * 0.1 * two * (1 - backK * (1 - hard)) * (1 - wrapK));
+      let hand = gone ? add(add(sh, spine, -0.5), cf, 0.15) : add(handle, ba, out * 0.1 * two * (1 - backK * (1 - hard)) * (1 - wrapK) * (1 - blindK));
       // The free hand swings low round the front of the body, leading the turn, until it is time to take the handle.
       if (grip < 1) hand = mix(add(add(add(sh, spine, -0.34), cf, 0.26), sa, out * 0.16), hand, grip * grip * (3 - 2 * grip));
-      const farK = gone ? 0 : backK * clamp01(-out * backS) * (1 - hard), fwdEl = gone ? 0 : backK * clamp01(-out * backS) * hard * (1 - wrapK), offK = gone ? 0 : wrapK * clamp01(out * backS);
+      const farK = gone ? 0 : backK * clamp01(-out * backS) * (1 - hard) * (1 - blindK), fwdEl = gone ? 0 : backK * clamp01(-out * backS) * hard * (1 - wrapK), offK = gone ? 0 : wrapK * clamp01(out * backS);
       if (offK > 0) hand = mix(hand, leadPt, offK);                       // wrapped: the lead hand holds the line at the lead hip               // back to the cable: the hand furthest from the rope is off the handle, hanging loose a little out from the thigh
+      if (blindK > 0 && !gone) hand = mix(hand, add(add(add(sh, spine, -0.4), cf, 0.2), sa, out * 0.2), blindK * clamp01(out * backS));   // blind: the lead hand is off, low and a little out in front for balance
       if (farK > 0) hand = mix(hand, add(add(add(sh, spine, -0.47), cf, 0.14), sa, out * 0.13), farK);
       // A grab: this hand comes off the handle and takes the board where the engine says (along it and across it).
       if (!gone && (s.grabK || 0) > 0.01 && (s.grabArm > 0 ? sh === shA : sh === shB)) {

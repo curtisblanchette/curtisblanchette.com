@@ -74,9 +74,8 @@ const DEFAULTS = {
   wakeSpread: 1.0,           // [G] 1.0 is the angle worked out from the 2.0 s period; Curtis settled on it at 22.5 mph
   // double up: the boat draws a P, one loop of 270 degrees back across its own wake at 90 degrees (Curtis; crossing angle [S] monstertower.com)
   dupRadius: 34,             // [G] m, turn radius. 0.29 g of side load at 22.5 mph, and wider than the rope so a rider inside the turn keeps planing
-  dupRun: 0,                 // [G] m, straight run between the first turn and the U-turn
+  dupRun: 30,                // [G] m, straight run between the first turn and the U-turn
   rollerAmp: [0.5, 0.8, 1.0],  // [G] an old wake crest spreads into a set of three rollers one wavelength apart: their heights as shares of the crest's, outermost first. Riders call the third the steepest [S] alliancewake.com, wakeboardingmag.com
-  dupSteep: 3,               // [G] piling up is not linear: it grows this fast with how tall a crossing crest stands against a full one, so the smaller leading rollers of a set barely pile and the tallest makes the peak. 1 = every roller piles in proportion
   dupPeak: 1.0,              // [G] how much two crossing crests pile up beyond the plain sum of their heights; 0 is the plain sum. 1 makes the peak about twice the wake
   dupYawAccel: 0.5,          // [G] rad/s2, how fast the driver winds the wheel on and off
 };
@@ -316,7 +315,7 @@ class Sim {
    * the two heights times how near each is to its own crest, so it is only there at the crossing of two crests */
   peak(nb, lead) {
     const w = this.wake, tr = this.track, tT = this.p.towToTransom, Z = this._z, R = this._r; let sum = 0;
-    for (let b = 0; b < nb; b++) { const sb = tr.bS[b] + lead - tT, z = tr.bW[b] * w.z(sb, tr.bY[b]), H = (1 - this.p.troughShare) * w.height(sb); Z[b] = z > 0 ? z : 0; R[b] = H > 0.02 ? Math.pow(Math.min(1, Z[b] / H), this.p.dupSteep) : 0; }
+    for (let b = 0; b < nb; b++) { const sb = tr.bS[b] + lead - tT, z = tr.bW[b] * w.z(sb, tr.bY[b]), H = (1 - this.p.troughShare) * w.height(sb); Z[b] = z > 0 ? z : 0; R[b] = H > 0.02 ? Math.min(1, Z[b] / H) : 0; }
     for (let a = 0; a < nb; a++) for (let b = a + 1; b < nb; b++) sum += Math.sqrt(Z[a] * Z[b]) * R[a] * R[b];
     return this.p.dupPeak * sum;
   }
@@ -342,7 +341,7 @@ class Sim {
   doubleUp(side) {
     if (this.plan || this.fallen) return false;
     side = side || (this.rider.ly > 1 ? 1 : -1);
-    this.plan = { side, phase: 2, left: 1.5 * Math.PI, t: 0, state: 'turn', yaw0: this.yaw };   // a P (Curtis: "Drivers draw a p shape"): the straight it was on is the stem, one continuous loop of 270 degrees is the bowl, and it comes back across the stem at 90 degrees
+    this.plan = { side, phase: 0, left: Math.PI / 2, t: 0, state: 'turn', yaw0: this.yaw };   // a 90 degree turn, a straight run (dupRun), then a U-turn the same way, so it comes back across its old wake at 90 degrees
     this.events.push({ type: 'doubleup', side });
     return true;
   }
