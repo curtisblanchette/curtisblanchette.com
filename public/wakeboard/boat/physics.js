@@ -155,8 +155,8 @@
     ropeBrace: 1.15,         // 0..1  [G] share of the rope's sideways pull the rider leans against without being asked, on a rail
     minHang: 0.3,       // m     [G] how far the hips can hang off the centre of even the thinnest rail while leaning on the rope
     pressByRider: true,    // [G] stick up presses the foot that leads the way he is going, down the back foot (false: up is always the board's nose)
-    railCarryStop: true, railHopReset: true, railNoFlip: true,   // [G] a spin brought onto a rail stops at the quarter turn he lands on, thumb still held or not
-    railStickSpin: true, railStickAt: 0.3, railStickTop: 3.6, railPullTurn: 180,   // rad/s the fastest a full push turns him on a rail; deg one push can turn him before the stick has to come back to the middle   // [G] on a rail left and right on the stick pull a spin off the tight line, up and down press the nose or tail; - how far out the stick has to be
+    railCarryStop: true, railHopReset: true, railNoFlip: true, frontRollNose: 80, frontFlipNose: true,   // [G] a spin brought onto a rail stops at the quarter turn he lands on, thumb still held or not
+    railStickSpin: true, railStickAt: 0.3, railStickTop: 4.5, railPullTurn: 180,   // rad/s the fastest a full push turns him on a rail; deg one push can turn him before the stick has to come back to the middle   // [G] on a rail left and right on the stick pull a spin off the tight line, up and down press the nose or tail; - how far out the stick has to be
     railSpinPull: 11, railSpinDrag: 1.1, spinTaut: 120, spinSlack: 15,   // rad/s2 at a tight line; 1/s fade with nothing held; N of line tension for a full pull and for none
     minReach: 0.18,       // m     [G] least room to balance with on any rail: on a thin pipe the rider balances with the upper body too
     slideReach: 0.3,      // m     [G] extra room to balance with the board turned across a rail
@@ -1869,7 +1869,7 @@
       // carried on (his 2026-12-24 rule). Letting go in the first moments on the rail stops as short as in the air.
       if (p.landStopSpin && s.spinStopT !== undefined) { if (s.time - s.spinStopT < 0.05 && !spinR && Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } s.spinStopT = undefined; }
       s.spinTaut = Math.max(0, Math.min(1, (s.tension - p.spinSlack) / (p.spinTaut - p.spinSlack)));
-      if (spinR && (s.railStick && !input.spin ? s.spinV * Math.sign(spinR) < p.railStickTop * Math.abs(spinR) : s.spinV * spinR < 5)) s.spinV += spinR * p.railSpinPull * s.spinTaut * dt;
+      if (spinR && (s.railStick && !input.spin ? s.spinV * Math.sign(spinR) < p.railStickTop * Math.abs(spinR) : s.spinV * spinR < 5)) s.spinV += spinR * p.railSpinPull * (s.railStick && !input.spin ? Math.max(1, p.railStickTop / 3.6) : 1) * s.spinTaut * dt;   // a faster top speed pulls harder to get there (Curtis: "Make rail slides with a tight line spin speed a setting")
       s.spinV *= Math.exp(-(spinR ? 0.3 : p.railSpinDrag) * dt);
       // Letting go of a spin that was carried onto the rail: he stops pulling and the board comes to rest on the
       // quarter it is turning into, over a third of a second or so. Not dead at once, but where it was let go.
@@ -1942,7 +1942,17 @@
       if (armed && !(s.sqUp > 0)) s.sqWay = (p.stance < 0 ? -1 : 1) * (Math.cos(s.spin) < 0 ? -1 : 1);
       const hold = s.airborne && s.flipKind === 'tantrum' && Math.abs(s.flip || 0) < Math.PI;
       s.sqUp = approach(s.sqUp || 0, armed || hold ? 1 : 0, (armed ? 5 : hold ? 0 : 2.2) * dt);
-      s.sqOff = (s.sqUp || 0) * p.tantrumSquare * DEG * (s.sqWay || 0); }
+      s.sqOff = (s.sqUp || 0) * p.tantrumSquare * DEG * (s.sqWay || 0);
+      // Curtis, 2026-12-31: "His herlside front roll is throwing a tantrum". A front roll goes round the rope, and the
+      // board left the water pointing mostly along the rope, so going round it took him sideways over his heels: the
+      // tantrum's motion under the front roll's name. A front roll goes over the nose. As he throws it he brings the
+      // nose round to lead across the line, the way his head is going, and lets it come back as the roll comes round.
+      const fr = p.frontRollNose && s.airborne && !s.scare && s.flipKind === 'front flip' && s.flipOnLine;   // the front flip only, since the swap below
+      if (fr && !s.frOn) { const na = s.yaw + s.spin + (Math.cos(s.spin) < 0 ? Math.PI : 0); let d = Math.atan2(-s.flipAx, s.flipAy) - na; d = Math.atan2(Math.sin(d), Math.cos(d)); s.frTo = Math.max(-p.frontRollNose * DEG, Math.min(p.frontRollNose * DEG, d)); s.frOn = true; }
+      if (!s.airborne || !s.flipKind) s.frOn = false;
+      s.frUp = approach(s.frUp || 0, fr && Math.abs(s.flip || 0) < Math.PI ? 1 : 0, (fr && Math.abs(s.flip || 0) < Math.PI ? 5 : 2.2) * dt);
+      if (!(s.frUp > 0)) s.frTo = 0;
+      s.sqOff += s.frUp * (s.frTo || 0); }
     // A lean held on the rope becomes a throw again when his weight goes across: the stick rolled from the side he is
     // cutting on, round the bottom or the top, to the other side (Curtis: a heelside backroll goofy is the stick
     // rolled from 3 or 4 round to 7 or 8 o'clock, "that would match the weight transition for that trick").
@@ -2177,8 +2187,8 @@
     else if (fl < 0 && (onHeels || (!onToes && tw < 0))) { s.flipKind = 'backroll'; s.flipAx = hy * cs; s.flipAy = -hx * cs; }
     else if (fl < 0) { s.flipKind = 'toeside backroll'; s.flipAx = hy * cs; s.flipAy = -hx * cs; }
     else if (onToes) { s.flipKind = 'toeside front roll'; s.flipAx = -hy * cs; s.flipAy = hx * cs; if (tw > 0.3) { s.throwSpin = -st * cs; s.scare = true; } }   // the roll off his toes brings him round frontside: chest to the way he is going
-    else if (Math.abs(tw) > 0.3 || !onHeels) { s.flipKind = 'front flip'; s.flipAx = -ty; s.flipAy = tx; if (onHeels) s.throwSpin = -2; }   // -2: this sideways push was the throw, not a spin
-    else { s.flipKind = 'front roll'; s.flipAx = -hy * cs; s.flipAy = hx * cs; }
+    else if (Math.abs(tw) > 0.3 || !onHeels) { s.flipKind = 'front flip'; if (p.frontFlipNose) { s.flipAx = -hy * cs; s.flipAy = hx * cs; } else { s.flipAx = -ty; s.flipAy = tx; } if (onHeels) s.throwSpin = -2; }   // Curtis: "Heel side it's a front flip over the nose"; 2026-12-31 "Switch front roll and front flip are doing opposite rotations": it was thrown over his toes, which off a heelside cut is back against the way he is going, the opposite way round to the front roll   // -2: this sideways push was the throw, not a spin
+    else { s.flipKind = 'front roll'; if (p.frontFlipNose) { s.flipAx = -ty; s.flipAy = tx; } else { s.flipAx = -hy * cs; s.flipAy = hx * cs; } }   // Curtis, 2026-12-31: "Switch front roll and front flip are doing opposite rotations" (swap them): the front roll rolls over his toes, the front flip goes end over end over the nose
     // Sideways on the stick with the throw tips the axis that way: an off-axis flip, with the spin the same push pulls.
     /* He turns round the handle (Curtis: "The way a rider flips needs to be centralize perpendicular to the rope";
      * the coaching says the same: rotate around the handle, handle in the centre of the body, no slack). A taut line

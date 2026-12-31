@@ -14,22 +14,70 @@
 <title>Wake</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-/* The shell only owns the bar at the top and the menu. Each mode brings its own page styles. */
+/* One game screen: the view fills the window, nothing scrolls, and everything else is a screen over it (shell.js). */
 :root{--wg-bg:#082029}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 html{background:var(--wg-bg)}
-body{margin:0;background:var(--wg-bg)}
+body{margin:0;background:var(--wg-bg);position:fixed;inset:0;-webkit-text-size-adjust:100%;-webkit-touch-callout:none}
 #wg-shell{display:block}
-#wg-mode:empty{min-height:60vh}
-/* The page runs to every edge of the screen. Outside full screen play, its text steps in clear of a camera cutout. */
-#wg-mode{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+/* A mode page's heading, help and notes are not part of the game screen. Its sliders and switches move to Settings. */
+#wg-mode>:not(#stage){display:none!important}
+#stage{-webkit-user-select:none;user-select:none}
+#stage canvas:focus{outline:none}
+/* Settings and Controls: in the page itself so the mode's scripts and styles still reach its sliders. */
+#wg-panel{position:fixed;inset:0;z-index:100000;overflow:auto;overscroll-behavior:contain;background:#061a21;color:#f4f8f7;color-scheme:dark;
+  font:16px/1.5 Barlow,system-ui,sans-serif;
+  padding:calc(14px + env(safe-area-inset-top,0px)) calc(18px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px))}
+#wg-panel[hidden],#wg-panel [hidden]{display:none!important}
+#wg-panel .wg-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:1100px;margin:0 auto 12px}
+#wg-panel .wg-top h2{font:700 30px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:0 auto 0 0;color:#f4f8f7}
+#wg-panel .wg-b,#wg-panel .wg-row button{font:600 18px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;color:#f4f8f7;background:#0e2f3b;border:1px solid #1f4a58;
+  border-radius:10px;min-height:46px;padding:0 16px;cursor:pointer;touch-action:manipulation}
+#wg-panel .wg-row .seg button{border-radius:0}
+#wg-panel .wg-row .seg button:first-child{border-radius:10px 0 0 10px}
+#wg-panel .wg-row .seg button:last-child{border-radius:0 10px 10px 0}
+#wg-panel .wg-row button[aria-pressed=true]{background:#f4f8f7;color:#082029;border-color:#f4f8f7}
+#wg-panel .wg-b.wg-go{background:#ffd23f;color:#082029;border-color:#ffd23f}
+#wg-panel .wg-body{max-width:1100px;margin:0 auto;display:grid;gap:22px}
+#wg-panel h3{font:600 13px/1 Barlow,system-ui,sans-serif;color:#ffd23f;text-transform:uppercase;letter-spacing:.12em;margin:0 0 10px}
+#wg-panel .wg-row{display:flex;flex-wrap:wrap;gap:10px}
+#wg-panel .wg-row:empty{display:none}
+#wg-panel .wg-note{margin:0 0 12px;color:#a9c4cc;font-size:15px}
+#wg-panel .wg-check{display:flex;grid-template-columns:none;gap:12px;align-items:center;margin:12px 0 0;min-height:46px;font-size:16px;cursor:pointer}
+#wg-panel .wg-check input{flex:none;grid-column:auto;width:24px;height:24px;margin:0;accent-color:#ffd23f}
+#wg-panel .wg-check b{display:block;font-weight:600}
+#wg-panel .wg-check small{display:block;margin:0;color:#a9c4cc;font-size:14px}
+/* Tuning looks the same in both modes, whatever each mode page's own styles say: cards of sliders, Rider first. */
+#wg-panel #tune{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;align-items:start}
+#wg-panel #tune fieldset{border:1px solid #1f4a58;border-radius:10px;margin:0;padding:8px 14px 12px;background:#0e2f3b;min-width:0}
+#wg-panel #tune legend{font:700 20px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;padding:0 6px;color:#ffd23f}
+#wg-panel #tune label{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-top:10px;font:400 15px/1.5 Barlow,system-ui,sans-serif;color:#f4f8f7}
+#wg-panel #tune label span{font-weight:400}
+#wg-panel #tune output{font:600 18px/1.3 "Barlow Condensed","Arial Narrow",sans-serif;color:#f4f8f7;font-variant-numeric:tabular-nums}
+#wg-panel #tune label input,#wg-panel #tune label select{grid-column:1/3;width:100%}
+#wg-panel #tune input[type=range]{height:28px;margin:0;accent-color:#ffd23f}
+#wg-panel #tune select{min-height:44px;margin-top:4px;background:#082029;color:#f4f8f7;border:1px solid #1f4a58;border-radius:8px;font:500 15px Barlow,system-ui,sans-serif;padding:0 10px}
+#wg-panel #tune i{font-style:normal;font-size:12px;font-weight:600;border-radius:3px;padding:1px 5px;white-space:nowrap}
+#wg-panel .tools{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
+#wg-panel .tools button{font:600 18px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;color:#f4f8f7;background:#0e2f3b;border:1px solid #1f4a58;border-radius:10px;min-height:46px;padding:0 16px;cursor:pointer}
+/* Controls: three cards of basics. */
+#wg-panel .wg-cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start}
+#wg-panel .wg-card{background:#0e2f3b;border:1px solid #1f4a58;border-radius:10px;padding:14px 16px}
+#wg-panel .wg-card dl{display:grid;grid-template-columns:1fr;gap:0;margin:0}
+#wg-panel .wg-card dt{font:600 15px/1.3 Barlow,system-ui,sans-serif;color:#f4f8f7;margin-top:10px}
+#wg-panel .wg-card dt:first-child{margin-top:0}
+#wg-panel .wg-card dd{margin:1px 0 0;text-align:start;font:400 14px/1.35 Barlow,system-ui,sans-serif;color:#a9c4cc}
+#wg-panel kbd{font:600 13px Barlow,sans-serif;color:#082029;background:#f4f8f7;border:0;border-radius:4px;padding:1px 6px;margin:0}
+#wg-panel #wg-controls .wg-note{margin:0}
 </style>
 </head>
 <body>
 <div id="wg-shell"></div>
 <div id="wg-mode"></div>
-<script src="releases.js?v=287b89e3"></script>
-<script src="tricks.js?v=287b89e3"></script>
-<script src="editor.js?v=287b89e3"></script>
-<script src="shell.js?v=287b89e3"></script>
+<script src="releases.js?v=fb0029b9"></script>
+<script src="tricks.js?v=fb0029b9"></script>
+<script src="editor.js?v=fb0029b9"></script>
+<script src="shell.js?v=fb0029b9"></script>
+<script src="sound.js?v=fb0029b9"></script>
 </body>
 </html>

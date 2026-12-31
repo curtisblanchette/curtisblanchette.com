@@ -94,6 +94,18 @@ const TouchPad = (() => {
   border-color:rgba(255,255,255,.5);color:#eaf6f7;text-shadow:none}
 .tp-full .tp-spin-l{left:auto;right:calc(116px + env(safe-area-inset-right,0px))}.tp-full .tp-spin-r{right:calc(16px + env(safe-area-inset-right,0px))}
 .tp-full .tp-spin.tp-lit{background:var(--tp-acc,#ffd23f);color:#061a21}
+/* Game screen (always full): the buttons are round icons in the top right corner, pause outermost, and the pad
+   labels fade once the player has had time to read them. */
+.tp-game .tp-top{left:auto!important;transform:none!important;right:calc(10px + env(safe-area-inset-right,0px));flex-direction:row-reverse;gap:8px!important}
+.tp-game .tp-top button{height:42px;min-width:42px;border-radius:21px;padding:0 15px;font:600 16px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;
+  background:rgba(6,26,33,.42);border-color:rgba(255,255,255,.45);cursor:pointer;display:grid;place-items:center}
+.tp-game .tp-top button.tp-icon{padding:0;font-size:22px}
+.tp-game .tp-top button.tp-go{display:none}
+.tp-game .tp-top button:active{background:var(--tp-acc,#ffd23f);color:#061a21;border-color:var(--tp-acc,#ffd23f)}
+.tp-pause{display:block;width:12px;height:14px;border:solid currentColor;border-width:0 4px;pointer-events:none}
+.tp-game .tp-pad .tp-tag{animation:tp-fade 1s 14s forwards}
+.tp-game.tp-tele .tp-top{left:50%!important;right:auto;transform:translateX(-50%)!important;flex-direction:row}
+@keyframes tp-fade{to{opacity:0}}
 @media (orientation:landscape) and (max-height:560px){
   .tp-on .tp-stage{grid-template-columns:clamp(128px,21vw,190px) minmax(0,1fr) clamp(128px,21vw,190px);grid-template-areas:"left view right"}
   .tp-on .tp-pad{height:auto;min-height:176px}
@@ -152,6 +164,9 @@ const TouchPad = (() => {
 
   function mount(o) {
     const root = document.documentElement, stage = o.stage;
+    // always: the page is a game screen (the Wake shell sets self.WakeAlwaysFull). The view fills the window on every
+    // device and at every angle, the top buttons always show, and Menu opens the game's menu without leaving the view.
+    const always = !!(o.always || (typeof self !== 'undefined' && self.WakeAlwaysFull));
     const state = { x: 0, y: 0, ya: 0, hold: false, spin: 0, flip: 0, gx: 0, gy: 0, on: false, full: false, safe: { l: 0, r: 0, t: 0, b: 0 } };   // ya: up and down as a smooth amount, -1 down .. +1 up
     let ready = false;                                     // the game only hears from the pads once mount has returned
     const changed = () => { if (ready && o.onChange) o.onChange(state); };
@@ -258,8 +273,9 @@ const TouchPad = (() => {
     addEventListener('pointerdown', e => { if (e.pointerType === 'touch') enable(); }, true);
     // ----- full screen: touch mode, held sideways -----
     const top = document.createElement('div'); top.className = 'tp-top'; stage.append(top);
-    const tapBtn = (label, cls, fn) => {
+    const tapBtn = (label, cls, fn, icon) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; top.append(b);
+      if (icon && always) { b.setAttribute('aria-label', label); b.title = label; b.classList.add('tp-icon'); b.innerHTML = icon; }
       // A phone only sends a click for a tap made with no other finger on the screen, so with a thumb resting on a pad
       // these buttons did nothing. The tap is taken from the finger lifting on the button; a click still works for a
       // mouse or a keyboard, and one tap never counts twice.
@@ -293,7 +309,7 @@ const TouchPad = (() => {
     for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { if (!fsOn()) fsNo = true; measure(); });   // the player left it: do not pull them back in
     let menu = false;                                      // true after Menu, until Full screen is tapped or the phone is turned again
     const fullNow = () => {
-      const f = state.on && side.matches && !menu;
+      const f = always || state.on && side.matches && !menu;
       measure();
       root.classList.toggle('tp-wide', state.on && side.matches);
       if (f === state.full) return;
@@ -301,8 +317,8 @@ const TouchPad = (() => {
       release(); if (f) scrollTo(0, 0);
       if (ready && o.onFull) o.onFull(f);
     };
-    tapBtn('Menu', '', () => { menu = true; fullNow(); if (o.onMenu) o.onMenu(); });
-    for (const b of o.buttons || []) tapBtn(b.label, '', b.tap);
+    tapBtn('Menu', '', () => { menu = !always; fullNow(); if (o.onMenu) o.onMenu(); }, '<i class="tp-pause"></i>');
+    for (const b of o.buttons || []) tapBtn(b.label, '', b.tap, b.label === 'Restart' ? '\u21bb' : '');
     tapBtn('Full screen', 'tp-go', () => { menu = false; fsNo = !fsAsk || !matchMedia('(pointer:coarse)').matches; fullNow(); });
     const turned = () => { if (!side.matches) menu = false; fullNow(); };
     if (side.addEventListener) side.addEventListener('change', turned); else if (side.addListener) side.addListener(turned);
@@ -310,6 +326,7 @@ const TouchPad = (() => {
     const release = () => { clearTimeout(carry); slide = flick = cSpin = cFlip = button = 0; for (const d of drops) d(); spinNow(); changed(); };
     addEventListener('blur', release);
     document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+    if (always) { root.classList.add('tp-game'); fullNow(); }
     if (matchMedia('(pointer:coarse)').matches || o.force) enable();
     // Turning the phone sideways puts the pads beside the view, so bring the view on screen.
     const wide = matchMedia('(orientation:landscape) and (max-height:560px)');
