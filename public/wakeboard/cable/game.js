@@ -91,6 +91,10 @@
     state = P.createSettledState(params); waterFx.reset(); graph = []; shownJumps = 0; peakT = 0; acc = 0; shownTurns = 0; shownSlides = 0; shownSurf = 0; cam.yaw = 0;
     corners = params.circle ? P.loopCorners(state, params) : [];
   };
+  // A park laid out in the park editor (the combined page's menu) replaces the built-in 2 tower layout. It is kept as
+  // { v: 1, items: [...] } under this key; the editor can also hand one over while the page is open.
+  try { const o = JSON.parse(localStorage.getItem('wake-game-park') || 'null'); if (o && Array.isArray(o.items)) params.park = o.items; } catch (e) {}
+  self.CableGame = { setPark(items) { params.park = Array.isArray(items) ? items : null; if (params.park && !params.twoTower) { params.twoTower = 1; params.circle = 0; showType(); save(); } reset(); } };
 
   // ---- Tuning panel ---------------------------------------------------------------
   const groups = [...new Set(SPEC.map(r => r[6]))];
@@ -328,10 +332,12 @@
     const sink = al < 1.2 ? p.rampSink * (1 - al / 1.2) : 0;             // the ramp starts under the water
     if (f.type === 3) {                                                  // raised pool: a ramp at each end, water at f.H between them
       const e = Math.min(al, f.L - al); if (e >= f.ramp) return f.H;
-      const t = e / f.ramp, top = f.H - 0.05 + p.rampSink; return Math.max(0, top * t * t * (3 - 2 * t) - p.rampSink);
+      const t = e / f.ramp, top = f.H - 0.05 + p.rampSink; return Math.max(0, top * t - p.rampSink);   // straight ramps
     }
+    if (f.follow) { const w = f.follow, a2 = al - w.lead, sm = u => u * u * (3 - 2 * u); const up = w.lead + w.ramp, full = w.above + w.top; if (al < up) return Math.max(0, full * al / up - sink); return al > f.L - w.ramp ? w.above + w.top * Math.max(0, f.L - al) / w.ramp : full; }   // a ledge that follows its pool's ramps
     const rl = f.noRamp ? 0 : f.rampL ? f.rampL : p.railRamp ? Math.min(f.H * 8.5, f.L * 0.45) : 0, t = rl ? Math.min(1, al / rl) : 1;   // ramp at the entry end only, unless it is an arch
     if (f.down && al > f.L - f.down) { const u = Math.max(0, (f.L - al) / f.down), e0 = f.downTo || 0.12; return e0 + (f.H - e0) * (f.downLin ? u : u * u * (3 - 2 * u)); }   // battleship, arch, rainbow: down a ramp at the far end
+    if (f.rampLin) return f.H * t;   // a 45 degree end: one straight face
     return Math.max(0, f.H * t * t * (3 - 2 * t) - (rl ? sink : 0));
   }
   // The deck between a double pipe's two pipes: under their crowns, meeting them at the water.
@@ -361,7 +367,7 @@
     const camAc = -(cam.x - mq[0]) * sn + (cam.y - mq[1]) * c, camAl = am + (cam.x - mq[0]) * c + (cam.y - mq[1]) * sn, camEnd = camAl > am;
     const WALL = col[2], END = '#b9c3c7', m = n * 2, A = i => a0 + (a1 - a0) * i;
     // The ledge stands against the pool: on that side its wall only shows above the pool's water and ramp.
-    const host = ledge && state.features.find(g => g.type === 3), hostSide = host ? Math.sign(-(host.x + Math.cos(host.a) * host.L / 2 - f.x) * sn + (host.y + Math.sin(host.a) * host.L / 2 - f.y) * c) : 0;
+    const host = ledge && state.features.find(g => g.type === 3 && g.park === f.park), hostSide = host ? Math.sign(-(host.x + Math.cos(host.a) * host.L / 2 - f.x) * sn + (host.y + Math.sin(host.a) * host.L / 2 - f.y) * c) : 0;
     const baseAt = (al, side) => { if (!host || side !== hostSide) return 0; const q = at(al, 0, 0), pa = (q[0] - host.x) * Math.cos(host.a) + (q[1] - host.y) * Math.sin(host.a); return pa >= 0 && pa <= host.L ? Math.min(featureHeight(host, pa), featureHeight(f, al)) : 0; };
     const wall = (side, w = hw, drop = 0, fill = WALL) => { const pts = []; for (let i = 0; i <= m; i++) { const al = A(i / m); pts.push(at(al, side * w, baseAt(al, side))); } for (let i = m; i >= 0; i--) { const al = A(i / m); pts.push(at(al, side * w, Math.max(0, featureHeight(f, al) - drop))); } poly(pts, fill); };
     const top = () => { for (let k = 0; k < n; k++) { const i = camEnd ? k : n - 1 - k, b0 = A(i / n), b1 = A((i + 1) / n); poly([at(b0, -hw, featureHeight(f, b0)), at(b0, hw, featureHeight(f, b0)), at(b1, hw, featureHeight(f, b1)), at(b1, -hw, featureHeight(f, b1))], pool && b0 >= f.ramp - 0.01 && b1 <= L - f.ramp + 0.01 ? POOLWATER[(i0 + i) % 2] : col[(i0 + i) % 2]); }
@@ -405,7 +411,7 @@
     // A feature the rider is over always goes under the rider.
     const over = (f, a0 = 0, a1 = f.L) => { const w = f.W / 2 + 0.6, [al, ac] = inFrame(f, s.x, s.y); return al > a0 - (a0 <= 0 ? 1 : 0.3) && al < a1 + (a1 >= f.L ? 1.5 : 0.3) && Math.abs(ac) < w; };
     // The pool and its ledge are one structure: sorted together, the pool first and the ledge on top of it.
-    const host = s.features.find(g => g.type === 3), mid = (f, a0 = 0, a1 = f.L) => { const q = P.featAt(f, (a0 + a1) / 2, 0); return depth(q[0], q[1]); };
+    const hostOf = f => s.features.find(g => g.type === 3 && g.park === f.park), mid = (f, a0 = 0, a1 = f.L) => { const q = P.featAt(f, (a0 + a1) / 2, 0); return depth(q[0], q[1]); };
     // Is this feature between the camera and the rider? A rail is long, so its middle says little: riding beside
     // one, its middle can be nearer the camera while the rider is on the camera's side of it (Curtis: "Sometimes the
     // rails appear over the rider"). Beside a feature, it is in front only when the camera is on its other side.
@@ -419,7 +425,7 @@
       if (f.twin || f.pairOf) {   // a double pipe is one structure: far pipe, then the deck, then the near pipe, all on the same side of the rider
         const b = f.twin ? f : s.features.find(g => g.twin && Math.hypot(g.x - f.x, g.y - f.y) < g.twin.sep), nearer = f.twin ? 0 : Math.abs(inFrame(f, cam.x, cam.y)[1]) < Math.abs(inFrame(b, cam.x, cam.y)[1]) ? -0.02 : 0.02;
         list.push({ f, a0: 0, a1: f.L, d: mid(b) + nearer, fr: front(b), ov: over(b) }); continue; }
-      const led = f.kind === 'hubba' && host, grp = led || f.type === 3;
+      const host = hostOf(f), led = f.kind === 'hubba' && host, grp = led || f.type === 3;
       list.push({ f, a0: 0, a1: f.L, d: led ? mid(host) - 0.01 : mid(f), fr: grp ? (led ? mid(host) - 0.01 : mid(f)) < mine : front(f), ov: grp ? s.features.some(g => (g.type === 3 || g.kind === 'hubba') && over(g)) : over(f) });
     }
     for (const o of list.filter(o => o.d > -12 && o.d < 260 && ((o.fr && !o.ov) === near)).sort((a, b) => b.d - a.d)) drawFeature(o.f, o.a0, o.a1);
@@ -579,7 +585,7 @@
       const what = { box: 'Box', rail: 'Rail', long: 'Long rail', skinny: 'Skinny rail', battleship: 'Battleship rail', hubba: 'Hubba ledge', arch: 'Arch rail', pipe: 'Pipe', rainbow: 'Rainbow pipe', double: 'Double pipe' }[s.lastKind] || 'Rail';
       addToast(`${what} slide ${s.lastSlide.toFixed(1)} m`, how, 4.5); note(`<b>${what} ${s.lastSlide.toFixed(1)} m</b>, ${how}.`); }
     if ((s.passes || 0) > shownPasses) { shownPasses = s.passes; if (!s.airborne) note(`<b>Handle pass</b> ${s.onFeature === 2 ? 'on the rail' : 'on the water'}.`); } else if ((s.passes || 0) < shownPasses) shownPasses = s.passes || 0;
-    if (s.pressing && !s.onFeature) { manualFor += dt; manualNose = s.pokeB < 0; manualPeak = Math.max(manualPeak, Math.abs(s.pokeB)); } else { if (manualFor > 1) note(`<b>${manualNose ? 'Nose press' : 'Manual'}</b> on the water held for ${manualFor.toFixed(1)} s${manualPeak > 0.9 ? ', poked right out' : ''}.`); manualFor = 0; manualPeak = 0; }
+    if (s.pressing && !s.onFeature) { manualFor += dt; manualNose = (s.pokeB < 0) === ((s.leadEnd || 1) > 0); manualPeak = Math.max(manualPeak, Math.abs(s.pokeB)); } else { if (manualFor > 1) note(`<b>${manualNose ? 'Nose press' : 'Manual'}</b> on the water held for ${manualFor.toFixed(1)} s${manualPeak > 0.9 ? ', poked right out' : ''}.`); manualFor = 0; manualPeak = 0; }
     if (s.surface180s > shownSurf) { shownSurf = s.surface180s; note(`<b>Surface 180</b>, now riding ${s.half % 2 ? 'switch' : 'regular'}.`); }
     if (s.fallen && !shownFall) { shownFall = true; note('Fell. ' + s.fallen + '.', 'bail'); }
     if (!s.fallen) shownFall = false;

@@ -129,6 +129,7 @@
     slipAngle: 0.6,       // rad   [G] lean on a rail at which the board slips out
     balanceHelp: 0.55,    //       game assist: 0 none .. 1 a lot
     railKnees: 0.48,      // m     [G] how short the legs go when the rider sucks the board up onto a rail
+    bumpKnees: true, bumpMax: 0.42, bumpHold: 0.25, bumpRise: 0.9,   // [G] knees giving up a 45 degree end: on, the most they give (m), how long they stay soft after the face (s), how fast he stands back up (m/s)
     spankFrom: 1.5, spankMax: 9.5,   // m/s [G] speed across a rail, landing on it out of the air, that the legs soak up: from, and the most they can take
     spankStop: 0.1, spankGrip: 6500, // s, N [G] how fast the rail's edge takes the sideways speed out, and the most it can push
     spankTime: 0.45, spankSquat: 0.2, spankUp: 0.6,   // s, m, m/s [G] how long the knees stay soft, how far they give, and the most the hit may throw the rider upward
@@ -153,7 +154,9 @@
     lineHold: 3,        // 1/s   [G] how fast the line-up assist leans in against the rope to hold a feature's centre line
     ropeBrace: 1.15,         // 0..1  [G] share of the rope's sideways pull the rider leans against without being asked, on a rail
     minHang: 0.3,       // m     [G] how far the hips can hang off the centre of even the thinnest rail while leaning on the rope
-    railStickSpin: true, railStickAt: 0.3,   // [G] on a rail left and right on the stick pull a spin off the tight line, up and down press the nose or tail; - how far out the stick has to be
+    pressByRider: true,    // [G] stick up presses the foot that leads the way he is going, down the back foot (false: up is always the board's nose)
+    railCarryStop: true, railHopReset: true, railNoFlip: true,   // [G] a spin brought onto a rail stops at the quarter turn he lands on, thumb still held or not
+    railStickSpin: true, railStickAt: 0.3, railStickTop: 3.6, railPullTurn: 180,   // rad/s the fastest a full push turns him on a rail; deg one push can turn him before the stick has to come back to the middle   // [G] on a rail left and right on the stick pull a spin off the tight line, up and down press the nose or tail; - how far out the stick has to be
     railSpinPull: 11, railSpinDrag: 1.1, spinTaut: 120, spinSlack: 15,   // rad/s2 at a tight line; 1/s fade with nothing held; N of line tension for a full pull and for none
     minReach: 0.18,       // m     [G] least room to balance with on any rail: on a thin pipe the rider balances with the upper body too
     slideReach: 0.3,      // m     [G] extra room to balance with the board turned across a rail
@@ -399,13 +402,14 @@
   /* Where the features sit. Each has a start point (x, y) and a heading a: it is entered at the start
    * point travelling along a. Sideways offsets put a kicker on the rider's right for the way it faces. */
   // Rail sizes, as multiples of the slider values, so the sliders still scale the whole set.
+  const PIPE_H = 0.6;   // the floating pipe: 0.45 m out of the water at the defaults, half of its 0.9 m width, so the knees can take the bump up its 45 degree end (it was 1.333, 1 m, on walls)
   const RAILS = { box: { h: 0.6, l: 0.67, w: 2.6 },       // low, short and wide: 0.45 m high, 12 m long, 1.3 m wide at the defaults
                   rail: { h: 1, l: 1, w: 1 },             // the demo's rail: 0.75 m high, 18 m long, 0.5 m wide
                   long: { h: 1.25, l: 1.3, w: 0.7 },      // tall, long and narrow: 0.94 m high, 23 m long, 0.35 m wide
                   skinny: { h: 1, l: 1.67, w: 0.3 },
                   battleship: { h: 1, l: 1.45, w: 0.3, down: 1 },
                   // Pipes: round on top, so there is no flat to stand on and no corner to slide, only the crown.
-                  pipe: { h: 1.333, l: 1.111, w: 1.8, round: 1, down: 1 },     // a big straight pipe, ramp on and a ramp off the far end, so it can be met from either way: 1 m to its crown, 20 m long, 0.9 m across
+                  pipe: { h: PIPE_H, l: 1.111, w: 1.8, round: 1, down: 1, bevel: 1 },     // a plain floating cylinder, level, each end cut at 45 degrees, so it can be met from either way: 0.45 m to its crown, 20 m long, 0.9 m across
                   rainbow: { h: 2, l: 1, w: 1.8, round: 1, over: 1 } };        // the same pipe bent up and over like a rainbow: 1.5 m at the top, 18 m long, 0.9 m across   // skinny, and shaped like a ship's deck: up a ramp, flat along the top, down a ramp at the far end. 0.75 m high, 26 m long, 0.15 m wide    // a long skinny pipe to test balance on: 0.75 m high, 30 m long, 0.15 m wide
   function layoutFeatures(s, p) {
     const f = s.features; f.length = 0;
@@ -416,11 +420,11 @@
     // comes back down for the second, so the top of the arch is at the far point of the turn.
     const arch = (x, y, a, turn) => f.push({ type: 2, x, y, a, R: ARCH.R, turn, L: ARCH.R * ARCH.sweep, W: ARCH.W, H: ARCH.H, kind: 'arch', rampL: ARCH.R * ARCH.sweep / 2, down: ARCH.R * ARCH.sweep / 2 });
     // A raised pool: a ramp up into water held above the lake, and a ramp back down at the far end. Beside its last few
-    // metres, on the cable side, a hubba ledge runs level and then slopes down past the end of the pool to the lake.
+    // metres, on the side away from the cable, a hubba ledge climbs from the lake, runs level and then slopes down past the end of the pool.
     const pool = (x, y, a, side) => {
       const P = { type: 3, x, y, a, L: POOL.ramp * 2 + POOL.water, W: POOL.W, H: POOL.H, ramp: POOL.ramp, kind: 'pool' };
-      const al = P.L - POOL.ramp - HUBBA.flat, ac = side * (POOL.W / 2 + HUBBA.W / 2), c = Math.cos(a), sn = Math.sin(a);
-      f.push({ type: 2, x: x + al * c - ac * sn, y: y + al * sn + ac * c, a, L: HUBBA.flat + HUBBA.down, W: HUBBA.W, H: POOL.H + HUBBA.above, kind: 'hubba', down: HUBBA.down, downTo: HUBBA.end, downLin: 1, noRamp: 1, noLine: 1 });
+      const al = -HUBBA.lead, ac = side * (POOL.W / 2 + HUBBA.W / 2), c = Math.cos(a), sn = Math.sin(a);
+      f.push({ type: 2, x: x + al * c - ac * sn, y: y + al * sn + ac * c, a, L: HUBBA.lead + P.L, W: HUBBA.W, H: POOL.H + HUBBA.above, kind: 'hubba', noRamp: 1, noLine: 1, follow: { lead: HUBBA.lead, above: HUBBA.above, ramp: POOL.ramp, top: POOL.H } });
       f.push(P);
     };
     // A double pipe (Curtis's reference photo, 2026-12-28: "Ditch the rainbow for it"): two thin pipes side by side on a
@@ -430,7 +434,26 @@
     const dbl = (x, y, a) => { const L = p.railLength * DBL.l, H = p.railHeight * DBL.h, down = Math.min(H * 8.5, L * 0.3), c = Math.cos(a), sn = Math.sin(a);
       f.push({ type: 2, x, y, a, L, W: DBL.sep + DBL.pw, H, kind: 'double', down, rampL: 0, round: 0, Wb: DBL.pw, twin: DBL });
       for (const sd of [-1, 1]) f.push({ type: 2, x: x - sd * DBL.sep / 2 * sn, y: y + sd * DBL.sep / 2 * c, a, L, W: DBL.pw, H, kind: 'double', down, rampL: 0, round: 1, Wb: DBL.pw * ROUND_TOP, pairOf: 1, noLine: 1 }); };
-    const rail = (kind, x, y, a) => { const r = RAILS[kind], L = p.railLength * r.l, W = p.railWidth * r.w; f.push({ type: 2, x, y, a, L, W, H: p.railHeight * r.h, kind, down: r.over ? L / 2 : r.down ? Math.min(p.railHeight * r.h * 8.5, L * 0.3) : 0, rampL: r.over ? L / 2 : 0, round: r.round || 0, Wb: r.round ? W * ROUND_TOP : 0 }); };
+    const rail = (kind, x, y, a) => { const r = RAILS[kind], L = p.railLength * r.l, W = p.railWidth * r.w; f.push({ type: 2, x, y, a, L, W, H: p.railHeight * r.h, kind, down: r.over ? L / 2 : r.down ? Math.min(p.railHeight * r.h * 8.5, L * 0.3) : 0, rampL: r.over ? L / 2 : 0, round: r.round || 0, Wb: r.round ? W * ROUND_TOP : 0 });
+      // A floating cylinder: level end to end, and each end cut at 45 degrees from the waterline to the top (Curtis, 2026-12-30: "just a
+      // floating cylinder, no fancy curves. The ends are 45deg angles the rider can bump up with and transition down").
+      if (r.bevel) { const g = f[f.length - 1]; g.rampL = g.down = g.H; g.rampLin = g.downLin = 1; g.downTo = 0.01; g.bevel = 1; } };
+    // A park laid out in the editor is plain data, one entry per feature: { kind, x, y, a } with x in metres along the run
+    // from tower A's turning point and y across from the cable line, both to the feature's middle, and a in degrees (0 is
+    // ridden toward tower B). A spine may have ext (1 or -1: an extension on its right or left), a pool side (a ledge on
+    // its right or left, 0 for none), an arch turn. Each feature built carries park, the index of its entry.
+    const place = (it, i, A) => {
+      const n0 = f.length, a = (+it.a || 0) * DEG, k = it.kind;
+      if (k === 'spine') { kicker(0, 0, a); if (it.ext) { const d = (it.ext < 0 ? -1 : 1) * (p.kickerWidth / 2 + SPINE_EXT.W / 2); f.push({ type: 1, x: -d * Math.sin(a), y: d * Math.cos(a), a, L: p.kickerLength * 2, W: SPINE_EXT.W, H: p.kickerHeight + SPINE_EXT.up, kind: 'spine', spine: 1, ext: 1 }); } }
+      else if (k === 'kicker') f.push({ type: 1, x: 0, y: 0, a, L: p.kickerLength, W: p.kickerWidth, H: p.kickerHeight, kind: 'kicker' });
+      else if (k === 'pool') { pool(0, 0, a, it.side < 0 ? -1 : 1); if (!it.side) for (let j = f.length - 1; j >= n0; j--) if (f[j].kind === 'hubba') f.splice(j, 1); }
+      else if (k === 'double') dbl(0, 0, a);
+      else if (k === 'arch') arch(0, 0, a, it.turn < 0 ? -1 : 1);
+      else if (RAILS[k]) rail(k, 0, 0, a);
+      else return;
+      const m = f.slice(n0).find(g => g.type === 3) || f[n0], q = featAt(m, m.L / 2, 0), dx = A + (+it.x || 0) - q[0], dy = (+it.y || 0) - q[1];
+      for (let j = n0; j < f.length; j++) { f[j].x += dx; f[j].y += dy; f[j].park = i; }
+    };
     if (p.circle) {
       const g = loopShape(p), t = { loopX: s.loopX }, kinds = ['box', 'long', 'rail'];
       for (let i = 0; i < g.n; i++) {                    // kicker and rail turn about, one per straight, all on the outside of the loop
@@ -444,6 +467,7 @@
       // quarter of the run from the towers (Curtis: "Bring the spines further from the tower so the rider has time to edge into
       // one"), and the rails are spaced so that a landing off a spine has clear water in front of it.
       const len = s.endB - s.endA, o = p.featureOut, A = s.endA;
+      if (p.park) { p.park.forEach((it, i) => { if (it) place(it, i, A); }); return; }   // a park from the editor replaces the built-in layout below
       // The kicker comes first with a long gap after it, because the next feature is 18 m across on the other side.
       kicker(A + len * 0.28, o, 0);
       const extAt = [A + len * 0.28, o + p.kickerWidth / 2 + SPINE_EXT.W / 2];   // the first spine's extension, added last so the others keep their places
@@ -455,24 +479,40 @@
       rail('skinny', A + len * 0.58, o, Math.PI);
       // The raised pool is just past the first kicker on the other side, in line with the battleship: take one or the other.
       // It is last in the list so the others keep their places.
-      pool(A + len * 0.175, -o - POOL.out, 0, 1);
+      pool(A + len * 0.221, -o - POOL.out, 0, -1);   // 10 m further along than it was (0.175): the ledge now starts where the pool does, and the rope only lets him out to its line about 45 m from the tower  //   // the ledge is on the pool's far side from the cable now
       // Pipes: a straight one out on the left late on the way out, and a rainbow on the way back. The arch rails that
       // curved round each turn are gone (Curtis: "Remove the arc curved rails"); arch() and curved features still work.
       rail('pipe', A + len * 0.772, -o, 0);   // in line with the way back's spine: it has a ramp at each end, so a rider heading back early along that line rides it, where a rail's square end would stop him
       // Curtis, 2026-12-29: "give a spine an extension, another 4ft wider and 2ft taller added onto the wide side of the
       // spine". A second, taller spine joined to the first one's side away from the cable, the same length, ridges in line.
-      f.push({ type: 1, x: extAt[0], y: extAt[1], a: 0, L: p.kickerLength * 2, W: SPINE_EXT.W, H: p.kickerHeight + SPINE_EXT.up, kind: 'spine', spine: 1, ext: 1 });
-      dbl(A + len * 0.40, -o, Math.PI);       // where the rainbow pipe was (Curtis: "Ditch the rainbow for it"); rail('rainbow', ...) still works
+      // The extension is off the run (Curtis, 2026-12-30: "And remove the spine extension"). This line puts it back:
+      // f.push({ type: 1, x: extAt[0], y: extAt[1], a: 0, L: p.kickerLength * 2, W: SPINE_EXT.W, H: p.kickerHeight + SPINE_EXT.up, kind: 'spine', spine: 1, ext: 1 });
+      dbl(A + len * 0.579, -o + DBL.inn, Math.PI);   // moved 2026-12-30 (Curtis: "Move the double pipe somewhere else"): way back, after the spine and 3.5 m nearer the cable than the other features, so spine landings come down outside it. It was at 0.40 on the features' line, which is where the pool and ledge now end  //       // where the rainbow pipe was (Curtis: "Ditch the rainbow for it"); rail('rainbow', ...) still works
     }
   }
+  // The park on the 2 tower run as plain data, the form layoutFeatures takes in p.park (see place there). This is how
+  // the built-in layout is handed to the park editor.
+  function parkOf(s) {
+    const out = [], A = s.endA || 0, r = v => Math.round(v * 100) / 100, F = s.features;
+    const side = (g, h) => Math.sign(-(h.x + Math.cos(h.a) * h.L / 2 - g.x) * Math.sin(g.a) + (h.y + Math.sin(h.a) * h.L / 2 - g.y) * Math.cos(g.a));
+    for (const g of F) {
+      if (g.kind === 'hubba' || g.pairOf || g.ext) continue;
+      const q = featAt(g, g.L / 2, 0), it = { kind: g.type === 1 && !g.spine ? 'kicker' : g.kind, x: r(q[0] - A), y: r(q[1]), a: ((Math.round(g.a / DEG) % 360) + 360) % 360 };
+      if (g.type === 3) { const h = F.filter(e => e.kind === 'hubba' && (e.park === g.park) && Math.hypot(e.x - g.x, e.y - g.y) < g.L + 12)[0]; it.side = h ? side(g, h) : 0; }
+      if (g.spine) { const e = F.find(e => e.ext && e.park === g.park && Math.hypot(e.x - g.x, e.y - g.y) < g.W); if (e) it.ext = side(g, e); }
+      if (g.R) it.turn = g.turn;
+      out.push(it);
+    }
+    return out;
+  }
   const ARCH = { R: 10, sweep: Math.PI, W: 0.5, H: 0.6, back: 16 };   // m, rad: the arch rail's radius and how far round it goes, its width and top height, and how far short of the carrier's turning point its centre sits
-  const DBL = { h: 1, l: 0.89, pw: 0.3, sep: 0.9, deck: 0.25, deckW: 0.4 };   // double pipe: 0.75 m to the crowns and 16 m long at the defaults; m: each pipe's width, their centres apart, how far the deck between them sits under the crowns, and how much of it can be ridden straight on
+  const DBL = { inn: 3.5, h: 1, l: 0.89, pw: 0.3, sep: 0.9, deck: 0.25, deckW: 0.4 };   // double pipe: 0.75 m to the crowns and 16 m long at the defaults; m: each pipe's width, their centres apart, how far the deck between them sits under the crowns, and how much of it can be ridden straight on
   let CONTACT = false;     // true while surfaceAt is asked what holds the board up, point by point along it
   const ROUND_TOP = 0.35;  // share of a pipe's width that the board can balance across: the crown
   const DOWN_END = 0.12;   // m, height of the end of a down ramp above the water
   // Raised pool and its hubba ledge, in metres.
-  const POOL = { ramp: 5, water: 16, W: 7, H: 0.6, lip: 0.05, out: 1 };   // bigger (Curtis, 2026-12-29: "the raised pool can be bigger"; now 16 m of water and 7 m wide; it was 12 and 5); out: its middle sits this much further from the cable than the other features, so the cable-side wall stays where it was  //   // the plastic of each ramp stops 5 cm under the pool's water
-  const HUBBA = { flat: 9, down: 11, W: 0.8, above: 0.45, end: 0.4 };   // end: the down section is one straight slope and stops this far above the lake (Curtis: "a straight flat down not all the way into the water")  //       // level beside the pool, 45 cm above its water (1.05 m above the lake), then down: 20 m in all (Curtis, 2026-12-29: "Make the pool hubba ledge taller and longer"; it was 6 + 9 m and 15 cm)
+  const POOL = { ramp: 5, water: 16, W: 7, H: 0.6, lip: 0.05, out: -1.5 };   // out -1.5 since 2026-12-30: the pool sits 1.5 m nearer the cable than the other features, so that the ledge on its far side is within the rope's reach (11.4 m out); it was 1 m further out  //   // bigger (Curtis, 2026-12-29: "the raised pool can be bigger"; now 16 m of water and 7 m wide; it was 12 and 5); out: its middle sits this much further from the cable than the other features, so the cable-side wall stays where it was  //   // the plastic of each ramp stops 5 cm under the pool's water
+  const HUBBA = { lead: 3.75, W: 0.8, above: 0.45 };   // follows the pool since 2026-12-30: lead is the short ramp out of the lake before the pool starts; above is its height over the pool edge all the way along. Before that it had its own sections: { up: 9, flat: 9, down: 11, end: 0.4 }  //   // up: a ramp up from the lake at its start, so it is up, flat, down (Curtis, 2026-12-30: "Put the hubba ledge on the other side of the raised pool. And make it an up, flat, down")  //   // end: the down section is one straight slope and stops this far above the lake (Curtis: "a straight flat down not all the way into the water")  //       // level beside the pool, 45 cm above its water (1.05 m above the lake), then down: 20 m in all (Curtis, 2026-12-29: "Make the pool hubba ledge taller and longer"; it was 6 + 9 m and 15 cm)
   const SPINE_EXT = { W: 1.22, up: 0.61 };                        // m: the extension on a spine's wide side, 4 ft wide and 2 ft taller (Curtis)
   // Water level at (x, y): the lake is 0, a pool's water is higher.
   function waterAt(s, x, y) {
@@ -503,7 +543,7 @@
         if (al < 0 || al > f.L || Math.abs(ac) > f.W / 2) continue;
         const e = Math.min(al, f.L - al), sg = al < f.L / 2 ? 1 : -1; if (e >= f.ramp) continue;
         const t = e / f.ramp, top = f.H - POOL.lip + p.rampSink;
-        H = top * t * t * (3 - 2 * t) - p.rampSink; sl = sg * 6 * top / f.ramp * t * (1 - t);
+        H = top * t - p.rampSink; sl = sg * top / f.ramp;   // one straight slope, like the ledge beside it (it was a smooth S curve: top * t * t * (3 - 2 * t))
         s.sType = 1; s.sH = H; s.sGx = sl * c; s.sGy = sl * sn; s.fi = i; s.railOff = ac;
         return;
       } else {
@@ -514,12 +554,21 @@
         if (al < 0 || al > f.L || Math.abs(ac) > Math.max(p.minHang, f.W / 2 + ((f.Wb || f.W) >= EDGE_MIN_W ? p.edgeHang : p.railMargin), p.footLean && Math.abs(Math.sin(s.yaw + s.spin - Math.atan2(sn, c))) > 0.6 ? f.W / 2 + p.footHalf + p.tipReach : 0)) continue;   // board across it: he is on it as long as a foot is over it
         const rl = rampLength(p, f);
         H = f.H;
-        if (al < rl) { const t = al / rl; H *= t * t * (3 - 2 * t); sl = 6 * f.H / rl * t * (1 - t); }
-        if (rl && al < 1.2) { H -= p.rampSink * (1 - al / 1.2); sl += p.rampSink / 1.2; }
+        if (al < rl) { const t = al / rl; if (f.rampLin) { H *= t; sl = f.H / rl; } else { H *= t * t * (3 - 2 * t); sl = 6 * f.H / rl * t * (1 - t); } }
+        if (rl && al < 1.2 && !f.rampLin) { H -= p.rampSink * (1 - al / 1.2); sl += p.rampSink / 1.2; }
         // A battleship comes back down a ramp at the far end, to just above the water.
         if (f.down && al > f.L - f.down) { const t = (f.L - al) / f.down, e0 = f.downTo || DOWN_END, drop = f.H - e0; if (f.downLin) { H = e0 + drop * t; sl = -drop / f.down; } else { H = e0 + drop * t * t * (3 - 2 * t); sl = -6 * drop / f.down * t * (1 - t); } }
         // A pipe's top falls away to each side of its crown. Only the height is used: what tips the rider off is the
         // narrow crown he has to balance on, in the rail balance, not a second push from the slope here.
+        // A ledge that follows its pool (Curtis, 2026-12-30: "make the ledge properly follow the pool profile"): a short ramp out of the lake
+        // to its height above the pool's edge, then up, flat and down exactly where the pool's ramps and water are, that same height above them.
+        if (f.follow) { const w = f.follow, a2 = al - w.lead;
+          // Three flat faces with a kink between them (Curtis: "The ledge has to be flat up flat across flat down"): one straight slope from the
+          // lake to the top of the pool's ramp, level beside the water, one straight slope down beside the far ramp.
+          const up = w.lead + w.ramp, dn = f.L - w.ramp, full = w.above + w.top;
+          if (al < up) { H = full * al / up; sl = full / up; if (al < 1.2) { H -= p.rampSink * (1 - al / 1.2); sl += p.rampSink / 1.2; } }
+          else if (al > dn) { H = w.above + w.top * (f.L - al) / w.ramp; sl = -w.top / w.ramp; }
+          else { H = full; sl = 0; } }
         if (f.round) { const r = f.W / 2; H -= r - Math.sqrt(Math.max(0, r * r - ac * ac)); }
         if (f.twin) { if (!acr) { if (H > 2 * f.twin.deck) H -= f.twin.deck; else { H /= 2; sl /= 2; } }      // the deck, which meets the pipes at the water
           else if (CONTACT) { const r = f.twin.pw / 2; H -= r - Math.sqrt(Math.max(0, r * r - tw * tw)); } }
@@ -841,8 +890,18 @@
     // for a tenth of a second without him having jumped; a stick push begun then is still a push on the rail (a press),
     // not an air spin. A pop, a hop of any height, or leaving the rail's end is the air as before.
     s.railFloat = s.airborne && s.onFeature === 2 && s.sType === 2 && !(s.popTime >= 0) && s.time - (s.popAt === undefined ? -9 : s.popAt) > 0.8 && s.zb - s.sH < 0.12 && s.airTime < 0.3;
-    if (Math.abs(input.steer || 0) < p.railStickArm) { if (s.stickRailOk === false && s.onFeature === 2 && Math.abs(s.spinV || 0) > 0.5) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * (p.landStopSpin ? Math.min(0.12, 1 / p.stickStop + Math.max(0, s.time - (s.airAt === undefined ? -9 : s.airAt) - 0.05) * 0.3) : 0.12)) / (Math.PI / 2)); } s.stickRailOk = true; }
+    if (Math.abs(input.steer || 0) < p.railStickArm) { if (s.stickRailOk === false && s.onFeature === 2 && Math.abs(s.spinV || 0) > 0.5 && !(p.railCarryStop && s.carryDone)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * (p.landStopSpin ? Math.min(0.12, 1 / p.stickStop + Math.max(0, s.time - (s.airAt === undefined ? -9 : s.airAt) - 0.05) * 0.3) : 0.12)) / (Math.PI / 2)); } s.stickRailOk = true; }
     else if (s.onFeature !== 2 || (s.airborne && !s.railFloat)) s.stickRailOk = false;
+    // Curtis, 2026-12-31: "The spinning glitch happened predominantly on the pipe". A hop on a rail (an ollie let go on
+    // the pipe's ramp, or the board leaving its round top) is air again and the stick spins him at the air's rate, but
+    // the rail still counted the landing as the same visit: the spin was not stopped a second time, and a quarter turn
+    // chosen before the hop was still being pulled to, which whipped the board back more than a third of a turn at
+    // full speed and then let it run on. Leaving the rail's surface ends the visit: the next touch picks its own quarter.
+    // A spin still turning when he comes down from such a hop with the stick let go is stopped the same way (over a
+    // rail the air's quick stop does not run, so it used to land turning and coast on round).
+    if (s.onFeature !== 2) { s.carryDone = false; s.railTouched = false; s.railHop = false; }
+    else if (p.railHopReset && s.airborne && !s.railFloat) { s.railAirT = (s.railAirT || 0) + dt; if (s.stickSpin || s.railAirT > 0.15) { s.carryDone = false; s.railSettle = 0; if (s.railTouched) s.railHop = true; } }   // a landing's small bounce is not a hop: it keeps the quarter already chosen
+    else s.railAirT = 0;
     const steerR = s.stickRailOk === false ? 0 : steer;
     // Curtis, 2026-12-30: "When board sliding or 5050, and the line is tight. The rider doesn't spin when pushing the
     // left stick left or right", and "When boardsliding, pushing up or down can move him to nose or tail". On a rail
@@ -852,11 +911,15 @@
     const onRailNow = s.onFeature === 2 && (!s.airborne || s.railFloat) && !down;
     { const ax = Math.abs(input.steer || 0), ay = Math.max(Math.abs(input.lean || 0), input.weight ? 1 : 0);
       const xr = Math.hypot(0.6 * ax, ay) >= ax ? 0.6 * ax : Math.sqrt(Math.max(0, ax * ax - ay * ay));   // the stick's own sideways travel (controls() rounds its corners)
-      if (!onRailNow || Math.max(ax, ay) < p.railStickArm) s.railAxis = 0;
+      if (!onRailNow || Math.max(ax, ay) < p.railStickArm) { s.railAxis = 0; s.pullSpent = false; }
       else if (!s.railAxis && (xr > 0.18 || ay > 0.3)) s.railAxis = xr > ay ? 1 : 2; }
     const rss = p.railStickSpin && onRailNow, wIn = rss && s.railAxis !== 2 ? 0 : input.weight, lnR = rss && s.railAxis === 2 ? (input.lean || 0) || input.weight : 0;
     const pullWas = s.railStick || 0;
-    s.railStick = rss && s.railAxis === 1 && s.stickRailOk !== false && Math.abs(input.steer || 0) > p.railStickAt ? Math.sign(input.steer) * (0.25 + 0.75 * Math.min(1, (Math.abs(input.steer) - p.railStickAt) / (0.9 - p.railStickAt))) : 0;
+    s.railStick = rss && s.railAxis === 1 && s.stickRailOk !== false && !s.pullSpent && Math.abs(input.steer || 0) > p.railStickAt ? Math.sign(input.steer) * (0.25 + 0.75 * Math.min(1, (Math.abs(input.steer) - p.railStickAt) / (0.9 - p.railStickAt))) : 0;
+    // One push is one pull off the handle: it turns him up to half a turn, and then the stick has to come back to the
+    // middle before he can pull again. Held, it used to wind him round and round (290 degrees in 1.2 s).
+    if (s.railStick && !pullWas) s.pullFrom = s.spin;
+    if (s.railStick && Math.abs(s.spin - s.pullFrom) + Math.abs(s.spinV || 0) * 0.12 >= p.railPullTurn * DEG) { s.pullSpent = true; s.railStick = 0; }
     // Letting go of a pull: the board comes to rest on the quarter it is turning into, like a spin carried on.
     if (pullWas && !s.railStick && onRailNow && !input.spin && Math.abs(s.spinV || 0) > 0.5) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV * 0.12) / (Math.PI / 2)); }
     // The stick is not only left and right. While cutting, rolling it back (left then round to 8 o'clock) is the
@@ -922,6 +985,13 @@
     // board into a press"). Across a rail the board's length is what the rider balances along. So where the rail sits
     // under the board leans the body onto that end by itself, and the balance stick, which already moves the weight
     // across the rail, leans it toward whichever end of the board points that way. slideLean: + toward the nose.
+    // Curtis, 2026-12-30: "Make nose and tail presses relative to the rider". Up on the stick is the foot that leads the
+    // way he is going and down is his back foot, riding regular or switch. Which foot leads is read while the board
+    // points along his line and kept through a press and while the board is across (a boardslide: the foot that led
+    // as he came on), so a press never changes feet because the board turns under him.
+    if (s.leadEnd === undefined) s.leadEnd = 1;
+    if (!s.pressing && Math.abs(Math.cos(s.spin)) > 0.6) s.leadEnd = Math.cos(s.spin) > 0 ? 1 : -1;
+    const leadE = p.pressByRider ? s.leadEnd : 1;
     let slideLean = 0, inSlide = false, leanAsked = false;
     if (canPress && s.onFeature === 2 && s.time - (s.slideOffT === undefined ? -9 : s.slideOffT) < 0.1 && Math.abs(Math.sin(s.spin)) > 0.6 && s.features[s.rfi]) {
       inSlide = true;
@@ -941,7 +1011,7 @@
       else if (p.footLean) { const fw = tw2 ? f.twin.pw : f.W, u = tw2 ? -(s.slideOff - tw2.at) / noseAc : -s.slideOff / noseAc, hw = fw / 2 / Math.max(0.3, Math.abs(noseAc)), cov = e => Math.max(0, Math.min(1, (hw - Math.abs(e * p.footHalf - u) + 0.08) / 0.16)), fl = (cov(1) - cov(-1)) * Math.max(0, Math.min(1, (Math.abs(u) - 0.04) / 0.06));   /* dead centre stays flat, his to lean with the stick */ if (Math.abs(fl) > Math.abs(autoF)) autoF = fl; }
       const dirn = Math.cos(fh) * Math.cos(s.yaw) + Math.sin(fh) * Math.sin(s.yaw) < 0 ? -1 : 1;
       const stIn = p.railStickSpin ? lnR : steerR, st = Math.abs(stIn) > 0.15 ? Math.sign(stIn) * (Math.abs(stIn) - 0.15) / 0.85 : 0;   // how far the stick is pushed is how deep the press goes
-      const stLean = p.railStickSpin ? -st : -st * dirn * Math.sign(noseAc); leanAsked = st !== 0;   // up is the nose foot, down the tail foot
+      const stLean = p.railStickSpin ? -st * leadE : -st * dirn * Math.sign(noseAc); leanAsked = st !== 0;   // up is the nose foot, down the tail foot
       // Pressing an end the rail is not under see-sawed the board over the rail and hopped it. So leaning on the stick
       // also slides the board across until the rail is under that foot (the balance code moves the hips there).
       // Across both pipes of a double pipe the same push puts his weight toward that end: the board slides across only
@@ -964,7 +1034,7 @@
     // it further and pushing the other way eases it back, stopping at flat: it never rolls over into the other press.
     // In a boardslide up and down no longer start a press of their own (left and right lean does that). In a 50-50
     // with no press on, on the water and in a cut they do what they always did.
-    const autoEnd = slidePress ? (slideLean > 0 ? -1 : 1) : landPress, wSign = wIn > 0 ? 1 : wIn < 0 ? -1 : 0;
+    const autoEnd = slidePress ? (slideLean > 0 ? -1 : 1) : landPress, wSign = (wIn > 0 ? 1 : wIn < 0 ? -1 : 0) * leadE;
     let autoMag = 0;
     if (autoEnd) {
       const base = slidePress ? Math.abs(slideLean) : (s.autoDepth || 1);
@@ -1028,7 +1098,7 @@
     else if (onWater && input.crouch) { trimWant = p.boardTrim + p.ollieLoad; trimRate = 25; }
     else if (s.airborne && s.ollied) { trimWant = s.airTime < p.ollieLevel ? p.boardTrim + p.ollieKick * 0.7 : 2; trimRate = 140; }
     s.trim = approach(s.trim, trimWant * DEG, trimRate * DEG * dt);
-    s.pressing = press; if (press && s.onFeature === 2) { s.pressSlide += planar0 * dt; s.pokeSlide = (s.pokeSlide || 0) + Math.abs(s.pokeB) * planar0 * dt; s.nosePressed += nosePress ? planar0 * dt : 0; }
+    s.pressing = press; if (press && s.onFeature === 2) { s.pressSlide += planar0 * dt; s.pokeSlide = (s.pokeSlide || 0) + Math.abs(s.pokeB) * planar0 * dt; s.nosePressed += nosePress === (leadE > 0) ? planar0 * dt : 0; }
     s.tail = approach(s.tail, onWater && !press && (input.crouch || s.popTime >= 0) ? 1 : s.airborne && s.ollied && s.airTime < p.ollieLevel ? 0.6 : 0, 5 * dt);   // how far the hips sit over the back foot, for drawing
     s.reach = approach(s.reach, input.pull ? p.armIn : p.armOut, 2.0 * dt);
 
@@ -1513,6 +1583,13 @@
       s.legRest = legTarget < lr && s.popTime < 0 ? Math.max(legTarget, lr - p.crouchSpeed * dt) : legTarget;
       legTarget = s.legRest;
     } else s.legRest = legTarget;
+    // A 45 degree end (the floating pipe): the board is knocked up the face and the knees give by that much at once, so the
+    // rider bumps up onto the top instead of being launched off it like a kicker (Curtis: "45deg angles the rider can bump up with").
+    { const bf = s.sType === 2 && s.features[s.fi] && s.features[s.fi].bevel;
+      s.bumpFace = !!(bf && p.bumpKnees && !down && s.popTime < 0 && !input.crouch && Math.hypot(s.sGx, s.sGy) > 0.5 && s.vx * s.sGx + s.vy * s.sGy > 0 && s.zb < s.sH + 0.15);
+      if (s.bumpFace) { s.bump = Math.min(p.bumpMax, Math.max(s.bump || 0, s.sH)); s.bumpT = p.bumpHold; }
+      else { s.bumpT = Math.max(0, (s.bumpT || 0) - dt); if (!(s.bumpT > 0)) s.bump = approach(s.bump || 0, 0, p.bumpRise * dt); }
+      legTarget -= s.bump || 0; }
     // Rollers (Curtis: "When cutting through rollers the rider should absorb them with his legs until the pop. This
     // allows him to skip the first second and boost the third"). The legs follow a short bump in the water: they fold
     // as it comes up under the board and reach down its back, so the body carries on level and the board stays on the
@@ -1545,6 +1622,7 @@
       F = p.legStiffness * (legTarget - L) - lc * dL;
       if (s.popTime >= 0 && !popAir && L >= LEG.full - 0.02) s.popTime = -1;
     }
+    if (s.bumpT > 0) F = Math.min(F, p.riderMass * G * 1.25);   // soft knees over the bump: they carry his weight and no more
     F = Math.max(-900, Math.min(6000, F));           // bindings can pull, legs have a limit
     // Loading up on the water he sinks onto the board, he does not pick it up with his feet. Under a heavy line that is
     // carrying most of his weight (a hard cut leaned back on the rope) the old pull lifted the board clean off the water
@@ -1553,7 +1631,7 @@
     if (L > LEG.full) F -= 60000 * (L - LEG.full) + 1500 * Math.max(0, dL);   // legs are only so long: hard stop at full stretch
     if (L < LEG.min) {                               // knees to chest: hard stop
       F += 60000 * (LEG.min - L);
-      if (!down && s.landClock < 0.6 && !(s.spank > 0)) fall(s, 'Legs buckled on landing');   // not while the knees are giving into a rail on purpose
+      if (!down && s.landClock < 0.6 && !(s.spank > 0) && !(s.bumpT > 0)) fall(s, 'Legs buckled on landing');   // not while the knees are giving into a rail on purpose
     }
     s.legForce = F;
 
@@ -1565,6 +1643,7 @@
     s.vbz += ((wz - F) / p.boardMass - G) * dt;
     if (down && s.zb < wl - 0.3) { s.zb = wl - 0.3; s.vbz = Math.max(0, s.vbz); }
     if (s.popTime >= 0) { s.spank = 0; s.soak = 0; }   // a pop the player asks for is never soaked up
+    if (s.bumpT > 0 && !s.bumpFace && !down) { const k = Math.min(1, 30 * dt); if (s.vbz > p.spankUp) s.vbz -= (s.vbz - p.spankUp) * k; if (s.vz > p.spankUp) s.vz -= (s.vz - p.spankUp) * k; }   // over the top of the bump: the feet keep the board down on the pipe
     if (s.spank > 0 && !down) {                        // soaked up: the hit does not throw the board or the body back up
       const k = Math.min(1, 30 * dt);
       if (s.vbz > p.spankUp) s.vbz -= (s.vbz - p.spankUp) * k;
@@ -1679,7 +1758,11 @@
       // round; easing off slows it; letting go he opens up and it all but stops, squaring to his feet only if he is
       // already nearly there. Getting round, or not, is in the player's hand. A throw let go of at once is not gone for.
       // A late push, just after leaving, still counts as the throw.
-      if (p.stickFlip && !s.flipKind && !s.raleyOn && s.last.from !== 2 && s.airTime < p.flipLate && !s.flipSpent && s.leanArm && Math.abs(input.lean || 0) > p.stickFlipAt && !input.flip) {
+      // Curtis, 2026-12-31: "What happened to rider awareness? Coming into a rail and pulling back or forward early in
+      // 5050 shouldn't throw a flip". The same reading of the flight that leans him for the landing (landRead) says
+      // whether this jump comes down on a rail. If it does, stick up or back is him setting his weight for the press
+      // he lands in, not a throw. A jump that clears the rail or lands short of it still flips. The flip button is as before.
+      if (p.stickFlip && !s.flipKind && !s.raleyOn && s.last.from !== 2 && s.airTime < p.flipLate && !s.flipSpent && s.leanArm && Math.abs(input.lean || 0) > p.stickFlipAt && !input.flip && !(p.railNoFlip && railLanding(s, p))) {
         const fl = input.lean > 0 ? -1 : 1; s.flipSpent = true; throwFlip(s, p, input, fl, input.steer || 0, Math.abs(input.lean || 0)); throwSpinStart(s, input.steer || 0, p); s.flipByStick = true; s.flipDir = fl; s.flip = 0; s.flipV = p.flipStickMax * p.flipStickKick * Math.min(1, Math.abs(input.lean)); s.flipL = null;
       }
       // Trial (Curtis: "Feeling the rotations around the riders centre of gravity is key"): a flip is one amount of
@@ -1757,24 +1840,31 @@
       // rail in the middle of that, the speed used to count as a spin carried on: it ran on through straight, a quarter
       // turn the other way, and locked there. Coming back to straight is something he is doing, not a spin he threw:
       // he finishes it on the rail and stops at the straight he was coming back to.
-      if (p.returnOnRail && s.spinBackT !== undefined && s.time - s.spinBackT < 0.15) { s.spinBackT = undefined; if (!spinIn && Math.abs(s.spinV) > 0.3 && s.spinV * wrapHalf(s.spin) < 0) { s.railSettle = p.railSettleTime + 0.3; s.railSettleTo = s.spin - wrapHalf(s.spin); } }
+      // Curtis, 2026-12-30: "He's still spinning like a madman. After doing a spin onto a rail". A stick spin from the air
+      // used to carry on along the rail for as long as the thumb stayed out, at the speed it had in the air. A spin
+      // brought on now stops at the quarter turn he lands on, thumb held or not. Turning again on the rail is a new
+      // push: stick back to the middle, then out, with the line tight. The spin button is as before.
+      const carried = p.railCarryStop && s.stickRailOk === false && !input.spin, spinR = carried ? 0 : spinIn;
+      if (carried && !s.carryDone && !s.airborne) { s.carryDone = true; if (Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } }
+      if (!s.airborne) { s.railTouched = true; if (s.railHop) { s.railHop = false; if (!spinR && !input.spin && Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } } }
+      if (p.returnOnRail && s.spinBackT !== undefined && s.time - s.spinBackT < 0.15) { s.spinBackT = undefined; if (!spinR && Math.abs(s.spinV) > 0.3 && s.spinV * wrapHalf(s.spin) < 0) { s.railSettle = p.railSettleTime + 0.3; s.railSettleTo = s.spin - wrapHalf(s.spin); } }
       // Curtis, 2026-12-29: "Landing on rails sometimes produces a spinning glitch". A stick spin let go of in the air
       // stops within a tenth of a second (stickStop). Let go in the last tenth before touching down, it was still
       // turning as it landed, and on the rail that speed counted as a spin carried on, which only fades with friction:
       // a board landed at 93 deg ran on round to 270. Letting go is him stopping the spin, and he goes on stopping it
       // on the rail: it comes to rest on the quarter turn it was stopping at. A spin still held as it lands is still
       // carried on (his 2026-12-24 rule). Letting go in the first moments on the rail stops as short as in the air.
-      if (p.landStopSpin && s.spinStopT !== undefined) { if (s.time - s.spinStopT < 0.05 && !spinIn && Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } s.spinStopT = undefined; }
+      if (p.landStopSpin && s.spinStopT !== undefined) { if (s.time - s.spinStopT < 0.05 && !spinR && Math.abs(s.spinV) > 0.5 && !(s.railSettle > 0)) { s.railSettle = p.railSettleTime; s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); } s.spinStopT = undefined; }
       s.spinTaut = Math.max(0, Math.min(1, (s.tension - p.spinSlack) / (p.spinTaut - p.spinSlack)));
-      if (spinIn && (s.railStick && !input.spin ? s.spinV * Math.sign(spinIn) < 5 * Math.abs(spinIn) : s.spinV * spinIn < 5)) s.spinV += spinIn * p.railSpinPull * s.spinTaut * dt;
-      s.spinV *= Math.exp(-(spinIn ? 0.3 : p.railSpinDrag) * dt);
+      if (spinR && (s.railStick && !input.spin ? s.spinV * Math.sign(spinR) < p.railStickTop * Math.abs(spinR) : s.spinV * spinR < 5)) s.spinV += spinR * p.railSpinPull * s.spinTaut * dt;
+      s.spinV *= Math.exp(-(spinR ? 0.3 : p.railSpinDrag) * dt);
       // Letting go of a spin that was carried onto the rail: he stops pulling and the board comes to rest on the
       // quarter it is turning into, over a third of a second or so. Not dead at once, but where it was let go.
-      if (s.railSettle > 0) { if (spinIn) s.railSettle = 0; else { s.railSettle -= dt; const e = s.spin - s.railSettleTo; s.spinV += (-p.railSettleK * e - p.railSettleC * s.spinV) * dt; } }
+      if (s.railSettle > 0) { if (spinR) s.railSettle = 0; else { s.railSettle -= dt; if (p.railHopReset) { if (Math.abs(s.spin - s.railSettleTo) > 1.75) s.railSettleTo = (Math.PI / 2) * Math.round((s.spin + s.spinV / p.stickStop) / (Math.PI / 2)); if (s.railSettle <= 0 && carried && Math.abs(s.spinV) > 1) s.railSettle = 0.1; } const e = s.spin - s.railSettleTo; s.spinV += (-p.railSettleK * e - p.railSettleC * s.spinV) * dt; } }
       // Locking in a boardslide (Curtis: spins need to be able to go slow so you can lock into 90). A board that is
       // turning slowly, with nothing held, settles on sideways when it is near it and stays there. A fast spin has
       // too much momentum for that and carries on through, as before.
-      if (!spinIn && Math.abs(s.spinV) < p.railLockV) { const Q = Math.PI / 2, q = Math.round(s.spin / Q), e = s.spin - q * Q; if ((q & 1) && Math.abs(e) < p.railLockAt * DEG) s.spinV += (-e * 8 - s.spinV) * Math.min(1, 10 * dt); }
+      if (!spinR && Math.abs(s.spinV) < p.railLockV) { const Q = Math.PI / 2, q = Math.round(s.spin / Q), e = s.spin - q * Q; if ((q & 1) && Math.abs(e) < p.railLockAt * DEG) s.spinV += (-e * 8 - s.spinV) * Math.min(1, 10 * dt); }
       s.spin += s.spinV * dt;
       if (Math.abs(wrapHalf(s.spin)) / DEG > s.slideTurn) s.slideAng = s.spin;
       s.slideTurn = Math.max(s.slideTurn, Math.abs(wrapHalf(s.spin)) / DEG);
@@ -1900,7 +1990,7 @@
         const ln = input.lean || 0, heldNow = Math.abs(ln) > p.stickFlipAt, leaning = !s.leanArm;
         const dirT = heldNow ? (leaning ? 0 : ln > 0 ? -1 : 1) : (s.throwAmt > 0 ? s.throwDir : 0), amtT = heldNow ? Math.min(1, Math.hypot(ln, input.steer || 0)) : s.throwMag || s.throwAmt || 0;   // how hard: how far the stick went, whichever way
         const stickFl = p.stickFlip ? dirT : 0, lnAmt = s.throwAmt || 0; s.throwAmt = 0;
-        const fl = live || down || s.onFeature === 2 || s.landClock < 0.3 || s.flipSpent ? 0 : Math.sign(input.flip || stickFl);   // one throw per flick: a throw still held after the landing does not go again
+        const fl = live || down || s.onFeature === 2 || s.landClock < 0.3 || s.flipSpent || (p.railNoFlip && !input.flip && stickFl && railLanding(s, p)) ? 0 : Math.sign(input.flip || stickFl);   // one throw per flick: a throw still held after the landing does not go again
         if (fl) s.flipSpent = true;
         if (fl) {
           { const sxT = input.flip || heldNow ? input.steer || 0 : s.throwSx || 0; throwFlip(s, p, input, fl, sxT, input.flip ? 0 : heldNow ? Math.abs(ln) : lnAmt); throwSpinStart(s, sxT, p); } s.flipByStick = !input.flip; s.flipDir = fl;
@@ -2124,6 +2214,18 @@
     let n = 0, sum = 0; for (let k = -4; k <= 4; k++) { const sb = k / 4 * h, pa = al + sb * ct, pc = ac + sb * sn; if (pa >= -m && pa <= f.L + m && (f.twin ? Math.abs(Math.abs(pc) - f.twin.sep / 2) <= f.twin.pw / 2 : Math.abs(pc) <= f.W / 2 + 0.05)) { n++; sum += sb; } }
     return n ? [n, sum / n / h] : null;
   }
+  // Is this jump heading onto a rail? His path as it is now (speed over the water, height, rise or fall, turn): true
+  // when the board comes over a rail within the next 0.6 s and is not passing well above it then. Unlike landRead this
+  // looks from the take-off on, while he is still below a rail he is hopping or bumping up onto. A jump that lands
+  // short of the rail, or clears it by a metre, is not heading onto it.
+  function railLanding(s, p) {
+    const vb = s.vz;
+    for (const f of s.features) {
+      if (f.type !== 2) continue;
+      for (let tj = 0; tj <= 0.6; tj += 0.03) if (boardOver(s, p, f, tj, tj)) { if (s.zb + vb * tj - 0.5 * G * tj * tj < f.H + 1) return true; break; }
+    }
+    return false;
+  }
   function landRead(s, p) {
     const vb = s.vz, h = p.boardLength / 2, m = p.boardWidth ? p.boardWidth / 2 : 0.2; let best = null;
     for (const f of s.features) {
@@ -2186,7 +2288,7 @@
     return k.turn > 25 ? '' : cap(sw + '50-50');
   }
 
-  const api = { controls, readGamepad, comZ, endFlip, trickName, slideName, DEFAULTS, LEG, G, DEG, createInput, createState, createSettledState, step, ropeStiffness, planingForce, loopCorners, layoutFeatures, surfaceAt, featFrame: frame, featAt, featHeading, waterAt, pressShape, rockerShape, HINGE_AT, HINGE_LEN, RAG_BONES,
+  const api = { controls, readGamepad, comZ, endFlip, trickName, slideName, DEFAULTS, LEG, G, DEG, createInput, createState, createSettledState, step, ropeStiffness, planingForce, loopCorners, layoutFeatures, parkOf, surfaceAt, featFrame: frame, featAt, featHeading, waterAt, pressShape, rockerShape, HINGE_AT, HINGE_LEN, RAG_BONES,
                 STEP: 1 / 960 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CablePhysics = api;

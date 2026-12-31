@@ -16,7 +16,7 @@
   const KEY = 'wake-game-mode';
   // Every file this script loads itself (the mode's index.html and that page's scripts) gets this on the end of its
   // address. A publisher that stamps files against caching sets it here, for example '?v=3f2a'.
-  const STAMP = '?v=66523d9b';
+  const STAMP = '?v=002c34d6';
 
   // ---- which mode: the address (#cable, #boat) first, then what was ridden last --------------------------
   const fromHash = () => (location.hash || '').slice(1).toLowerCase();
@@ -97,20 +97,23 @@ button[aria-current=true],button[aria-pressed=true]{background:var(--ink);color:
 .notes .row{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom,0px));margin:0 -4px;padding:18px 4px calc(24px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(6,26,33,0),#061a21 16px)}
 .notes .go{min-height:48px;padding:0 22px;font-size:19px}
 ${self.WakeTricks ? WakeTricks.css : ''}
+${self.WakeEditor ? WakeEditor.css : ''}
 </style>
 <div class="bar" part="bar">
-  <span class="mark">Wake <b>proto</b>${NOW ? ` <span class="ver">v${esc(NOW.version)}</span>` : ''}</span>
+  <span class="mark">Wake${NOW ? ` <span class="ver">v${esc(NOW.version)}</span>` : ''}</span>
   <span class="seg" role="group" aria-label="Riding mode">
     ${Object.keys(MODES).map(k => `<button data-mode="${k}" aria-current="${k === mode}">${MODES[k].label}</button>`).join('')}
   </span>
   <button data-open="tricks">Trick list</button>
+  ${self.WakeEditor ? '<button data-open="editor">Park editor</button>' : ''}
 </div>
 <div class="sheet" id="menu" hidden role="dialog" aria-modal="true" aria-label="Menu">
   <div class="menu">
-    <h2>Wake <b>proto</b></h2>
+    <h2>Wake</h2>
     <div class="items">
       ${Object.keys(MODES).map(k => `<button class="item" data-mode="${k}" aria-current="${k === mode}"><strong>${MODES[k].label}</strong><span>${MODES[k].blurb}</span>${k === mode ? '<em>Riding now</em>' : ''}</button>`).join('')}
       <button class="item" data-open="tricks"><strong>Trick list</strong><span>Every trick as a stick dial: where the thumb starts and where it goes</span></button>
+      ${self.WakeEditor ? '<button class="item" data-open="editor"><strong>Park editor</strong><span>Lay out the cable park from above: add features, drag them into place, turn them, then ride it</span></button>' : ''}
       <button class="item" data-act="tune"><strong>Tuning and help</strong><span>Sliders, key list and notes under the view</span></button>
       ${NOW ? `<button class="item" data-act="notes"><strong>Release notes</strong><span>What changed in each version</span><em>Version ${esc(NOW.version)}</em></button>` : ''}
     </div>
@@ -128,9 +131,14 @@ ${self.WakeTricks ? WakeTricks.css : ''}
 <div class="sheet" id="tricks" hidden role="dialog" aria-modal="true" aria-label="Trick list">
   <div class="top"><h2>Trick list</h2><button data-open="menu">Menu</button><button class="go" data-act="resume">Back to riding</button></div>
   <div id="tricks-body"></div>
-</div>`;
+</div>
+<div class="sheet" id="editor" hidden role="dialog" aria-modal="true" aria-label="Park editor"></div>`;
 
-  const $ = id => root.getElementById(id), menu = $('menu'), tricks = $('tricks'), notes = $('notes');
+  const $ = id => root.getElementById(id), menu = $('menu'), tricks = $('tricks'), notes = $('notes'), editor = $('editor');
+  // The park editor (editor.js). Its park is ridden at once when the cable is the mode on the page; from the boat the
+  // page switches to the cable, which reads the saved park as it loads.
+  let ed = null;
+  const ridePark = items => { if (mode === 'cable' && self.CableGame) { CableGame.setPark(items); close(true); } else if (mode === 'cable') location.reload(); else switchTo('cable'); };
   let open = null, pausedByMe = false, wasFull = false, tricksDrawn = false, mustAck = false;
   // The notes sheet has two uses. On load it shows what is new since the player last acknowledged, and only its
   // button closes it. From the menu it shows every version.
@@ -139,7 +147,7 @@ ${self.WakeTricks ? WakeTricks.css : ''}
     const last = (seen() || '').split(':')[0];
     const list = !fresh ? RELEASES : last ? RELEASES.filter(r => older(last, r.version) || r === NOW) : [NOW];
     $('notes-title').innerHTML = fresh ? 'What\u2019s <b>new</b>' : 'Release <b>notes</b>';
-    $('notes-lead').textContent = fresh ? 'Wake Proto was updated to version ' + NOW.version + '. Here is what changed.' : 'You are riding version ' + NOW.version + '.';
+    $('notes-lead').textContent = fresh ? 'Wake was updated to version ' + NOW.version + '. Here is what changed.' : 'You are riding version ' + NOW.version + '.';
     $('notes-body').innerHTML = notesHtml(list);
     $('notes-ok').textContent = fresh ? 'Got it, let\u2019s ride' : 'Back to riding';
     $('notes-menu').hidden = fresh;
@@ -152,23 +160,24 @@ ${self.WakeTricks ? WakeTricks.css : ''}
   function show(which) {
     if (!open) { hold(); }
     open = which;
-    menu.hidden = which !== 'menu'; tricks.hidden = which !== 'tricks'; notes.hidden = which !== 'notes';
+    menu.hidden = which !== 'menu'; tricks.hidden = which !== 'tricks'; notes.hidden = which !== 'notes'; editor.hidden = which !== 'editor';
+    if (which === 'editor') { if (!self.WakeEditor || !self.CablePhysics) { editor.hidden = true; open = null; return; } if (!ed) ed = WakeEditor.mount(editor, { ride: ridePark }); ed.open(); }
     if (which === 'tricks' && !tricksDrawn && self.WakeTricks) { WakeTricks.mount($('tricks-body')); tricksDrawn = true; }
-    const sheet = which === 'menu' ? menu : which === 'notes' ? notes : tricks; sheet.scrollTop = 0;
+    const sheet = which === 'menu' ? menu : which === 'notes' ? notes : which === 'editor' ? editor : tricks; sheet.scrollTop = 0;
     const f = which === 'notes' ? $('notes-ok') : sheet.querySelector('button'); if (f) f.focus({ preventScroll: true });
-    if (which === 'tricks') setHash('tricks'); else if (fromHash() === 'tricks') setHash(mode);
+    if (which === 'tricks' || which === 'editor') setHash(which); else if (PAGES[fromHash()]) setHash(mode);
   }
   function close(toFull) {
     if (!open) return;
-    open = null; mustAck = false; menu.hidden = tricks.hidden = notes.hidden = true;
-    if (fromHash() === 'tricks') setHash(mode);
+    open = null; mustAck = false; menu.hidden = tricks.hidden = notes.hidden = editor.hidden = true;
+    if (PAGES[fromHash()]) setHash(mode);
     // On a phone held sideways the Menu button left full screen; go back the way the Full screen button does.
     const go = document.querySelector('.tp-top .tp-go');
     if (toFull && wasFull && go) go.click();
     wasFull = false;
     if (toFull) letGo(); else pausedByMe = false;
   }
-  let quiet = false;
+  let quiet = false; const PAGES = { tricks: 1, editor: 1 };   // menu pages with their own address: #tricks, #editor
   function setHash(h) { quiet = true; try { history.replaceState(null, '', '#' + h); } catch (e) { location.hash = h; } setTimeout(() => quiet = false, 0); }
   function switchTo(m) {
     if (m === mode) { close(true); return; }
@@ -190,12 +199,13 @@ ${self.WakeTricks ? WakeTricks.css : ''}
   // While a sheet is open the game must not hear the keys.
   addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (mustAck) { e.preventDefault(); e.stopImmediatePropagation(); } else if (open) { close(true); e.preventDefault(); } else if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { show('menu'); e.preventDefault(); } return; }
+    if (open === 'editor' && ed && ed.key(e)) e.preventDefault();
     if (open && e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') e.stopImmediatePropagation();
   }, true);
   addEventListener('hashchange', () => {
     if (quiet) return;
     const h = fromHash();
-    if (MODES[h] && h !== mode) switchTo(h); else if (mustAck) return; else if (h === 'tricks') show('tricks'); else if (open === 'tricks') close(true);
+    if (MODES[h] && h !== mode) switchTo(h); else if (mustAck) return; else if (PAGES[h]) show(h); else if (PAGES[open]) close(true);
   });
 
   // ---- load the mode --------------------------------------------------------------------------------------
@@ -220,7 +230,7 @@ ${self.WakeTricks ? WakeTricks.css : ''}
     const scripts = [...doc.querySelectorAll('script')];
     for (const s of scripts) s.remove();
     for (const n of [...doc.body.childNodes]) into.appendChild(document.importNode(n, true));
-    const t = doc.querySelector('title'); if (t) document.title = t.textContent + ' · Wake Proto';
+    const t = doc.querySelector('title'); if (t) document.title = t.textContent + ' · Wake';
     for (const s of scripts) {
       if (s.type === 'module') continue;                    // a page's own form-restore helper is not needed here
       if (s.getAttribute('src')) { await loadScript(base + s.getAttribute('src') + STAMP); hookPads(); }
@@ -230,7 +240,7 @@ ${self.WakeTricks ? WakeTricks.css : ''}
   // New notes go up at once, over the game while it loads, and stay until the player acknowledges them.
   const fresh = NOW && seen() !== sigOf(NOW);
   if (fresh) { fillNotes(true); show('notes'); }
-  load().then(() => { if (open === 'notes') hold(); else if (fromHash() === 'tricks') show('tricks'); }).catch(err => {
+  load().then(() => { if (open === 'notes') hold(); else if (PAGES[fromHash()]) show(fromHash()); }).catch(err => {
     into.innerHTML = '<p style="color:#f4f8f7;font:16px/1.5 Barlow,system-ui,sans-serif;padding:24px 16px;max-width:60ch">The ' + MODES[mode].label.toLowerCase() +
       ' mode did not load. Reload the page to try again. If this page was opened straight from a folder, it needs to be served by a web server.</p>';
     console.error(err);
