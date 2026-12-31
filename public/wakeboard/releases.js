@@ -11,6 +11,22 @@
  *   - Numbers: 0.MINOR.PATCH. New things to ride or do raise MINOR; a release of fixes only raises PATCH.
  */
 self.WakeReleases = [
+  { version: '0.6.0', date: '2026-12-31',
+    features: [
+      'Park editor: open it from the menu to lay out the cable park from above. Add spines, kickers, rails, pipes and pools, drag them into place, turn them, then ride your park. Your park is kept on your device.',
+      'Cable: the hubba ledge is now on the far side of the raised pool and follows it as three flat faces: straight up, level, straight down, right beside the pool. The pool ramps are straight too. Edge out past the pool and ride up it from the lake.',
+      'Cable: the double pipe has moved. It is on the way back after the spine, a little nearer the cable. The spine extension is gone.',
+      'Cable: the pipe is now a plain floating cylinder with 45 degree ends. Ride straight at an end and he bumps up onto it, knees giving, and rolls down the far end.',
+      'Presses follow the rider: stick up presses the foot that leads the way you are going and stick back presses your back foot, so it works the same riding switch. On the water, switch, stick back now gives the manual.'
+    ],
+    fixes: [
+      'A spin brought onto a rail stops at the quarter turn you land on, even with your thumb still on the stick. To spin again on the rail, bring the stick back to the middle and push again.',
+      'Spinning on a rail with the stick is slower, and one push turns him half a turn at most. Holding the stick no longer winds him round and round.',
+      'Bouncing or hopping on a rail, box or pipe in the middle of a spin no longer whips the board back the other way at full speed. He stops on the quarter turn he comes down on.',
+      'Hopping onto a rail with the stick already up or back no longer throws a flip. He knows the rail is coming and sets his weight for the press. Flips still throw when the jump is not heading onto a rail.',
+      'On a heel edge, riding flat and crouched he holds the handle low at his waist with his elbows down, not up by his chin.'
+    ]
+  },
   { version: '0.5.0', date: '2026-12-30',
     features: [
       'Phone held sideways: the view now runs to every edge of the screen, under the camera cutout and home bar, with the sticks and readouts kept clear of them. Add the game to your home screen and it opens with no browser bars at all.',

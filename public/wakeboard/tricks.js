@@ -65,10 +65,10 @@ self.WakeTricks = (() => {
     ] },
     { id: 'rails', title: 'Rails and boxes', note: 'Cable park. Left stick. Land with the line tight; the slide you get comes from how the board lands.', tricks: [
       { name: '50-50', how: 'Ollie on straight and ride it. No stick needed.', dials: [{ stick: 'R', press: 'POP' }] },
-      { name: 'Nose press', how: 'On a rail, stick up. Further up is a deeper press.', dials: [{ stick: 'L', hold: 0, zones: [[-H, H]] }] },
-      { name: 'Tail press', how: 'On a rail, stick back. Further back is a deeper press.', dials: [{ stick: 'L', hold: 180, zones: [[180 - H, 180 + H]] }] },
+      { name: 'Nose press', how: 'On a rail, stick up presses the foot that leads the way you are going, riding regular or switch. Further up is a deeper press.', dials: [{ stick: 'L', hold: 0, zones: [[-H, H]] }] },
+      { name: 'Tail press', how: 'On a rail, stick back presses your back foot, riding regular or switch. Further back is a deeper press.', dials: [{ stick: 'L', hold: 180, zones: [[180 - H, 180 + H]] }] },
       { name: 'Boardslide', how: 'Ollie at the rail, then a light sideways push in the air. A slow spin settles and holds at 90. Cutting in at about 45 degrees and jumping at it spanks the edge into a boardslide or lipslide.', dials: [{ stick: 'L', path: ['c', 90], zones: [[60, 120]], light: true }] },
-      { name: 'Nose slide and tail slide', how: 'In a boardslide, stick up moves his weight to the nose and stick back to the tail. Land nose or tail first and the rider leans into the press by himself.', dials: [{ stick: 'L', hold: 0, zones: [[-H, H]] }, { stick: 'L', hold: 180, zones: [[180 - H, 180 + H]] }] },
+      { name: 'Nose slide and tail slide', how: 'In a boardslide, stick up moves his weight onto the foot that led as he came on and stick back onto the other. Land nose or tail first and the rider leans into the press by himself.', dials: [{ stick: 'L', hold: 0, zones: [[-H, H]] }, { stick: 'L', hold: 180, zones: [[180 - H, 180 + H]] }] },
       { name: 'Spin on the rail', how: 'In a 50-50 or a boardslide, push the stick left or right and he pulls a spin off the handle. It needs a tight line: a slack line gives nothing. A light push turns slowly. Let go and the board settles on the quarter turn it is heading for. Bring the stick back to the middle between a spin and a press.', dials: [{ stick: 'L', hold: 90, zones: [[60, 120]] }, { stick: 'L', hold: 270, zones: [[240, 300]] }] },
       { name: 'Spin on, 270 out', how: 'A spin brought onto the rail carries on and fades slowly. To start or stop one on the rail, push sideways off a tight line.', dials: [] },
     ] },

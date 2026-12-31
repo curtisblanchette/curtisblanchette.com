@@ -381,10 +381,14 @@
     const DEGV = Math.PI / 180, uhn = Math.hypot(u[0], u[1]) || 1, uh = [u[0] / uhn, u[1] / uhn, 0];   // the way to the cable, level
     if (gone) handle = add(car, [-1, 0, -1.2], Math.min(p.ropeLength, 4 + s.fallTime * 6));
     else {
-      const hi = add(add(sho, spine, -0.14 - 0.26 * fold), u, s.reach + 0.05 + 0.06 * fold), loHeel = add(add(seat, spine, 0.12), u, 0.2 + s.reach * 0.45),
+      const hi = add(add(sho, spine, -0.14 - 0.26 * fold), u, s.reach + 0.05 + 0.06 * fold), loHeel = p.heelLow === false ? add(add(seat, spine, 0.12), u, 0.2 + s.reach * 0.45) : add(add(add(seat, spine, p.heelUp === undefined ? 0.16 : p.heelUp), uh, p.heelOut === undefined ? 0.36 : p.heelOut), fwd, 0.08),   /* Curtis, 2026-12-31: "Heel side edges have the elbow issue". The heelside hold followed the rope up from the shoulders, so on the cable's steep rope the handle sat at his chin with both elbows up at shoulder height. Leaning back against the rope he holds it low, out in front of the lead hip, arms long and elbows down */
             loToe = add(add(add(seat, spine, 0.03), fwd, 0.27), cf, 0.2),   // toeside: in at the lead hip, just in front of it, so the rope runs past the lead side and no arm goes through the body
             lo = mix(loHeel, loToe, toe);
-      handle = mix(hi, lo, Math.max(toe, heel * 0.6, tk * 0.9));   // tucked, the handle is pulled in to the hips
+      // The same fault riding flat and crouched: the hold followed the rope up from the shoulders, which on the cable put
+      // the handle above his shoulders with the elbows level with them. On the water or a rail he carries it at his
+      // waist, out toward the rope, elbows hanging. In the air the old hold stays (the rope does lift the arms there).
+      const gndK = ease('gndK', p.heelLow === false || (s.airborne && !s.railFloat) ? 0 : 1, 0.12), hiG = gndK > 0 ? mix(hi, add(add(seat, spine, p.flatUp === undefined ? 0.2 : p.flatUp), uh, p.flatOut === undefined ? 0.4 : p.flatOut), gndK) : hi;
+      handle = mix(hiG, lo, Math.max(toe, heel * (p.heelLow === false ? 0.6 : 1), tk * 0.9));   // tucked, the handle is pulled in to the hips
       // Turned away from the cable, the handle sits in the small of the back, where it is passed from hand to hand.
       // A spin turns the body inside the rope, so the handle travels round the waist: from in front, to the hip on
       // the rope's side, to the small of the back, to the other hip, and round to the front again. cT and sT say
@@ -558,7 +562,7 @@
           const pen = (el, hnd) => { let m = 0; for (const [P, r] of [[hnd, 0.04], [el, 0.045], [mix(el, hnd, 0.5), 0.04], [mix(S, el, 0.75), 0.045], [mix(S, el, 0.45), 0.02]]) { const h = tors(P, r); if (h && h.depth > m) m = h.depth; } return m; };
           let best = solve(S, hand, UPPER, FORE, want[key].pole), bp = pen(best[0], best[1]);
           if (bp > 0.004) { const side = rig.armBack[key] ? -frontS : frontS, out = key === 'a' ? 1 : -1;
-            for (const [kd, ku, ko, ab] of (p.toeElAlt !== false && rig.elKv > 0.5 ? [[-0.3, -1, 0.35, 1], [-0.15, -1, 0.5, 1], [0, -1, 0.7, 1], [-0.6, -1, 0.5, 1]] : []).concat([[1, -0.5, 0.3], [1, -0.5, 0], [1, 0, 0], [1, 0.5, 0], [1, -1, 0.6], [0.5, -1, 1]])) { const pl = [0, 1, 2].map(i => tDp[i] * (ab ? frontS : side) * kd + tAx[i] * ku + tAc[i] * out * ko),   /* toeside hold: first try the elbow down beside the ribs, a little out and back */ c2 = solve(S, hand, UPPER, FORE, pl), p2 = pen(c2[0], c2[1]); if (p2 < bp - 0.002) { best = c2; bp = p2; if (bp <= 0.004) break; } } }
+            for (const [kd, ku, ko, ab] of (p.toeElAlt !== false && rig.elKv > 0.5 ? [[-0.3, -1, 0.35, 1], [-0.15, -1, 0.5, 1], [0, -1, 0.7, 1], [-0.6, -1, 0.5, 1]] : []).concat(p.elDownFirst === false ? [] : [[0.2, -1, 0.8], [0, -1, 1.2], [0.5, -1, 1]]).concat([[1, -0.5, 0.3], [1, -0.5, 0], [1, 0, 0], [1, 0.5, 0], [1, -1, 0.6], [0.5, -1, 1]]))   /* an arm that has to go round the trunk tries elbow down and out before elbow forward, which stuck up level with the shoulder */ { const pl = [0, 1, 2].map(i => tDp[i] * (ab ? frontS : side) * kd + tAx[i] * ku + tAc[i] * out * ko),   /* toeside hold: first try the elbow down beside the ribs, a little out and back */ c2 = solve(S, hand, UPPER, FORE, pl), p2 = pen(c2[0], c2[1]); if (p2 < bp - 0.002) { best = c2; bp = p2; if (bp <= 0.004) break; } } }
           res[key] = best; res.S = res.S || {}; res.S[key] = S; res.pen = Math.max(res.pen, bp); res['p' + key] = bp; }
         return res; };
       let r0 = fit(0), phi = 0;
